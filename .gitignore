@@ -1,0 +1,12 @@
+node_modules
+dist
+dev-dist
+.vite
+.DS_Store
+*.local
+screenshots
+playwright-report
+test-results
+.vercel
+.netlify
+*.traineddata
