@@ -1,4 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  chargeChoiceAfterPill,
+  chargeChoiceAfterProvider,
+  chargeChoiceAfterReceipt,
+  initialChargeChoice,
+  type ChargeChoice,
+} from "../chargeChoice";
 import { currencySymbol, parseNum, roundMoney, singaporeDate, singaporeParts, singaporeTime, trimNumber } from "../format";
 import { fxNote, loadFx, readCachedFx, type FxQuote } from "../fx";
 import { readReceipt } from "../ocr";
@@ -127,7 +134,7 @@ export function SessionForm({
     text: "Drop it here, or choose from your photos.",
   });
   const rateTouched = useRef(session?.rate != null);
-  const chargeTouched = useRef(false);
+  const chargeChoice = useRef<ChargeChoice>(initialChargeChoice());
   const sgdTouched = useRef(session?.costMyr != null);
   const sgdSnapshot = useRef<string | null>(null);
   const fxRef = useRef(fx);
@@ -299,7 +306,12 @@ export function SessionForm({
       }
       if (parsed.durationMin != null && !skip.has("duration")) next.duration = String(parsed.durationMin);
       if (parsed.location && !skip.has("location")) next.location = parsed.location;
-      if (parsed.chargeType && !chargeTouched.current) next.chargeType = parsed.chargeType;
+      const detected = chargeChoiceAfterReceipt(
+        { ...chargeChoice.current, chargeType: current.chargeType },
+        parsed.chargeType,
+      );
+      chargeChoice.current = detected;
+      next.chargeType = detected.chargeType;
       if (!skip.has("rate")) {
         if (parsed.currency !== "MYR" && parsed.rate != null) {
           next.rate = trimNumber(parsed.rate, 3);
@@ -532,7 +544,14 @@ export function SessionForm({
                 style={selected ? { background: provider.color, color: provider.onColor, borderColor: provider.color } : undefined}
                 onClick={() => {
                   mark("provider");
-                  setForm((current) => ({ ...current, provider: provider.id }));
+                  setForm((current) => {
+                    const choice = chargeChoiceAfterProvider(
+                      { ...chargeChoice.current, chargeType: current.chargeType },
+                      provider.id,
+                    );
+                    chargeChoice.current = choice;
+                    return { ...current, provider: provider.id, chargeType: choice.chargeType };
+                  });
                 }}
               >
                 {provider.name}
@@ -559,9 +578,15 @@ export function SessionForm({
                 className={selected ? "on" : undefined}
                 aria-pressed={selected}
                 onClick={() => {
-                  chargeTouched.current = true;
                   setDirty(true);
-                  setForm((current) => ({ ...current, chargeType: current.chargeType === type ? null : type }));
+                  setForm((current) => {
+                    const choice = chargeChoiceAfterPill(
+                      { ...chargeChoice.current, chargeType: current.chargeType },
+                      type,
+                    );
+                    chargeChoice.current = choice;
+                    return { ...current, chargeType: choice.chargeType };
+                  });
                 }}
               >
                 {type.toUpperCase()}

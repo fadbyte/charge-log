@@ -258,17 +258,19 @@ function acdcCard(sessions: Session[], currency: string, now: Date): InsightCard
       id: "acdc",
       kicker: "AC and DC",
       stat: "All AC",
-      body: `${label} charging that was tagged is AC, ${formatMoney(ac, currency)} of ${formatMoney(spend, currency)}.${blank}`,
+      body: `All tagged ${label} charging was AC (${formatMoney(ac, currency)} of ${formatMoney(spend, currency)}).${blank}`,
     };
   }
   const share = spend > 0 ? Math.round((dc / spend) * 100) : 0;
   if (ac <= 0) {
-    const stat = spend > 0 && dc < spend - 0.005 ? `${share}% fast DC` : "All fast DC";
+    const allDc = !(spend > 0 && dc < spend - 0.005);
     return {
       id: "acdc",
       kicker: "AC and DC",
-      stat,
-      body: `Fast DC was ${formatMoney(dc, currency)} of ${label}'s ${formatMoney(spend, currency)}.${blank}`,
+      stat: allDc ? "All fast DC" : `${share}% fast DC`,
+      body: allDc
+        ? `All tagged ${label} charging was DC (${formatMoney(dc, currency)} of ${formatMoney(spend, currency)}).${blank}`
+        : `Fast DC was ${formatMoney(dc, currency)} of ${label}'s ${formatMoney(spend, currency)}.${blank}`,
     };
   }
   return {

@@ -82,11 +82,14 @@ export function SettingsScreen({
       </header>
 
       <section className="card settings-card">
-        <h2>{several ? "Cars" : "Car"}</h2>
+        <h2>Cars</h2>
+        <button type="button" className="btn btn-primary add-car" onClick={addCar}>
+          Add a car
+        </button>
         <p className="help">
           {several
-            ? "Each car keeps its own pack size. Home and Insights split them once you have two."
-            : "Used to estimate how much of a charge reached the pack. A Model Y is often around 60 kWh."}
+            ? "Each car keeps its own pack size. Home and Insights split them."
+            : "Add a second car to compare them on Home and Insights. Pack size estimates how much of a charge reached the battery. A Model Y is often around 60 kWh."}
         </p>
         {settings.vehicles.map((vehicle) => (
           <VehicleEditor
@@ -100,31 +103,23 @@ export function SettingsScreen({
             onRemove={() => onRemoveVehicle(vehicle.id)}
           />
         ))}
-        <button type="button" className="btn btn-secondary add-car" onClick={addCar}>
-          Add a car
-        </button>
       </section>
 
       <section className="card settings-card">
-        <h2>Currency</h2>
-        <p className="help">A label only. Amounts stay as you entered them. Ringgit is converted to SGD when you log it.</p>
-        <div className="chips" role="radiogroup" aria-label="Currency">
-          {CURRENCIES.map((currency) => {
-            const selected = settings.currency === currency;
-            return (
-              <button
-                key={currency}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                className={selected ? "chip on" : "chip"}
-                onClick={() => onChange({ currency })}
-              >
-                {currencySymbol(currency)} {currency}
-              </button>
-            );
-          })}
-        </div>
+        <label className="setting-row">
+          <span>Default currency</span>
+          <select
+            aria-label="Default currency"
+            value={settings.currency}
+            onChange={(event) => onChange({ currency: event.target.value })}
+          >
+            {CURRENCIES.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
+        </label>
       </section>
 
       <section className="card settings-card">

@@ -192,6 +192,7 @@ describe("conditional insights", () => {
     expect(acdc?.body).toContain("Fast DC was S$20.00 of December's S$31.00");
     expect(acdc?.body).toContain("AC was S$7.00");
     expect(acdc?.body).toContain("1 session isn't tagged");
+    expect(acdc?.body).not.toMatch(/tagged is AC|tagged is DC/);
     const cars = cards.find((card) => card.id === "cars");
     expect(cars?.stat).toBe("2 cars");
     expect(cars?.rows?.map((row) => [row.label, row.value, row.note])).toEqual([
@@ -199,5 +200,58 @@ describe("conditional insights", () => {
       ["Atto 3", "S$20.00", "S$0.500/kWh"],
     ]);
     expect(JSON.stringify(cards)).not.toMatch(/NaN|Infinity/);
+  });
+
+  it("says all tagged charging was AC without repeating AC", () => {
+    const sessions = [
+      withExtras({ id: "ac", startedAt: "2026-12-02T10:00:00+08:00", kwh: 20, cost: 12.5, chargeType: "ac" }),
+      ...[13, 13, 13, 13, 13, 13, 13, 13.86].map((cost, index) =>
+        withExtras({
+          id: `blank-${index}`,
+          startedAt: `2026-12-${String(index + 3).padStart(2, "0")}T10:00:00+08:00`,
+          kwh: 10,
+          cost,
+        }),
+      ),
+    ];
+    const acdc = buildInsights(sessions, settings(), now).find((card) => card.id === "acdc");
+    expect(acdc?.stat).toBe("All AC");
+    expect(acdc?.body).toBe("All tagged December charging was AC (S$12.50 of S$117.36). 8 sessions aren't tagged.");
+  });
+
+  it("says all tagged charging was DC the same way", () => {
+    const onlyDc = buildInsights(
+      [withExtras({ id: "dc", startedAt: "2026-12-02T10:00:00+08:00", kwh: 40, cost: 20, chargeType: "dc" })],
+      settings(),
+      now,
+    ).find((card) => card.id === "acdc");
+    expect(onlyDc?.stat).toBe("All fast DC");
+    expect(onlyDc?.body).toBe("All tagged December charging was DC (S$20.00 of S$20.00).");
+
+    const withBlank = buildInsights(
+      [
+        withExtras({ id: "dc", startedAt: "2026-12-02T10:00:00+08:00", kwh: 40, cost: 20, chargeType: "dc" }),
+        withExtras({ id: "blank", startedAt: "2026-12-04T10:00:00+08:00", kwh: null, cost: 0 }),
+      ],
+      settings(),
+      now,
+    ).find((card) => card.id === "acdc");
+    expect(withBlank?.stat).toBe("All fast DC");
+    expect(withBlank?.body).toBe(
+      "All tagged December charging was DC (S$20.00 of S$20.00). 1 session isn't tagged.",
+    );
+  });
+
+  it("keeps a partial DC month specific when other spend is untagged", () => {
+    const acdc = buildInsights(
+      [
+        withExtras({ id: "dc", startedAt: "2026-12-02T10:00:00+08:00", kwh: 40, cost: 19.9, chargeType: "dc" }),
+        withExtras({ id: "cash", startedAt: "2026-12-05T10:00:00+08:00", kwh: null, cost: 19.3 }),
+      ],
+      settings(),
+      now,
+    ).find((card) => card.id === "acdc");
+    expect(acdc?.stat).toBe("51% fast DC");
+    expect(acdc?.body).toBe("Fast DC was S$19.90 of December's S$39.20. 1 session isn't tagged.");
   });
 });
