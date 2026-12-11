@@ -256,7 +256,7 @@ function acdcCard(sessions: Session[], currency: string, now: Date): InsightCard
   if (dc <= 0 && ac > 0) {
     return {
       id: "acdc",
-      kicker: "AC and DC",
+      kicker: "AC & DC",
       stat: "All AC",
       body: `All tagged ${label} charging was AC (${formatMoney(ac, currency)} of ${formatMoney(spend, currency)}).${blank}`,
     };
@@ -266,7 +266,7 @@ function acdcCard(sessions: Session[], currency: string, now: Date): InsightCard
     const allDc = !(spend > 0 && dc < spend - 0.005);
     return {
       id: "acdc",
-      kicker: "AC and DC",
+      kicker: "AC & DC",
       stat: allDc ? "All fast DC" : `${share}% fast DC`,
       body: allDc
         ? `All tagged ${label} charging was DC (${formatMoney(dc, currency)} of ${formatMoney(spend, currency)}).${blank}`
@@ -275,7 +275,7 @@ function acdcCard(sessions: Session[], currency: string, now: Date): InsightCard
   }
   return {
     id: "acdc",
-    kicker: "AC and DC",
+    kicker: "AC & DC",
     stat: `${share}% fast DC`,
     body: `Fast DC was ${formatMoney(dc, currency)} of ${label}'s ${formatMoney(spend, currency)}. AC was ${formatMoney(ac, currency)}.${blank}`,
   };
@@ -457,14 +457,14 @@ function petrolCard(sessions: Session[], settings: Settings, now: Date): Insight
   if (Math.abs(diff) < 0.005) {
     return {
       id: "petrol",
-      kicker: "Compared with petrol",
+      kicker: "Vs petrol",
       stat: "About the same",
       body: `${charging} That matches the ${formatMoney(petrol, settings.currency)} you used to spend on petrol.`,
     };
   }
   return {
     id: "petrol",
-    kicker: "Compared with petrol",
+    kicker: "Vs petrol",
     stat: `${formatMoney(Math.abs(diff), settings.currency)} ${diff < 0 ? "less" : "more"}`,
     body: `${charging} ${usedTo}`,
   };

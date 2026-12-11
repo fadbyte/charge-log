@@ -3,7 +3,7 @@ import { currencySymbol, formatDay, formatKwh, formatKwhCompact, formatMoney, kn
 import { buildHome } from "../stats";
 import { providerById, type Session, type Settings } from "../types";
 import { hasSeveralCars, listVehicles, resolveVehicle, resolveVehicleId } from "../vehicles";
-import { IconGear } from "./Icons";
+import { IconChevronRight, IconGear } from "./Icons";
 import { SpendChart } from "./SpendChart";
 
 export function HomeScreen({
@@ -37,11 +37,12 @@ export function HomeScreen({
   const money = formatMoney(model.spend, currency);
   const symbol = currencySymbol(currency);
   const amount = money.slice(symbol.length);
+  const showCar = many && active === "all";
 
   return (
     <div className="page">
       <header className="topbar">
-        <h1 className="wordmark">Charge Log</h1>
+        <h1 className="large-title">Charge Log</h1>
         <button type="button" className="icon-btn" aria-label="Settings" onClick={onSettings}>
           <IconGear />
         </button>
@@ -52,20 +53,15 @@ export function HomeScreen({
       )}
 
       {many && model.hasAny && (
-        <div className="filters" role="group" aria-label="Filter by car">
-          <button
-            type="button"
-            className={active === "all" ? "filter on" : "filter"}
-            aria-pressed={active === "all"}
-            onClick={() => setFilter("all")}
-          >
+        <div className="ios-segment" role="group" aria-label="Filter by car">
+          <button type="button" className={active === "all" ? "on" : undefined} aria-pressed={active === "all"} onClick={() => setFilter("all")}>
             All
           </button>
           {vehicles.map((vehicle) => (
             <button
               key={vehicle.id}
               type="button"
-              className={active === vehicle.id ? "filter on" : "filter"}
+              className={active === vehicle.id ? "on" : undefined}
               aria-pressed={active === vehicle.id}
               onClick={() => setFilter(vehicle.id)}
             >
@@ -78,7 +74,7 @@ export function HomeScreen({
       {!model.hasAny ? (
         <div className="empty">
           <h2>No charges yet</h2>
-          <p>When you plug in, add the session. A photo of the receipt fills in most of it.</p>
+          <p>Add a session from a receipt or by hand.</p>
           <button type="button" className="btn btn-primary" onClick={onAdd}>
             Add a charge
           </button>
@@ -108,56 +104,67 @@ export function HomeScreen({
           {model.recent.length === 0 ? (
             <p className="hint">No sessions for this car yet.</p>
           ) : (
-            <section className="card list-card">
-              <h2>Recent</h2>
-              <div className="sessions">
-                {shown.map((session) => {
-                  const provider = providerById(session.provider);
-                  const car = resolveVehicle(session, settings);
-                  const title = session.location || provider.name;
-                  const energy = knownEnergy(session.kwh);
-                  const meta = [
-                    session.location ? provider.short : null,
-                    formatDay(session.startedAt),
-                    session.chargeType ? session.chargeType.toUpperCase() : null,
-                    energy != null ? formatKwh(energy) : null,
-                    session.durationMin != null ? `${session.durationMin} min` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ");
-                  const label = [title, many ? car.name : null, formatDay(session.startedAt), formatMoney(session.cost, currency)]
-                    .filter(Boolean)
-                    .join(", ");
-                  return (
-                    <button
-                      type="button"
-                      className="session"
-                      key={session.id}
-                      onClick={() => onEdit(session.id)}
-                      aria-label={`Edit ${label}`}
-                    >
-                      <span className="dot" style={{ background: provider.color }} />
-                      <span className="session-text">
-                        <span className="session-title-row">
+            <>
+              <h2 className="section-header">Recent</h2>
+              <section className="card list-card" aria-label="Recent sessions">
+                <div className="sessions">
+                  {shown.map((session) => {
+                    const provider = providerById(session.provider);
+                    const car = resolveVehicle(session, settings);
+                    const title = session.location || provider.name;
+                    const energy = knownEnergy(session.kwh);
+                    const bits = [
+                      showCar ? car.name : null,
+                      session.location ? provider.short : null,
+                      formatDay(session.startedAt),
+                      session.chargeType ? session.chargeType.toUpperCase() : null,
+                      energy != null ? formatKwh(energy) : null,
+                    ].filter((bit): bit is string => Boolean(bit));
+                    const label = [title, many ? car.name : null, formatDay(session.startedAt), formatMoney(session.cost, currency)]
+                      .filter(Boolean)
+                      .join(", ");
+                    return (
+                      <button
+                        type="button"
+                        className="session"
+                        key={session.id}
+                        onClick={() => onEdit(session.id)}
+                        aria-label={`Edit ${label}`}
+                      >
+                        <span className="session-top">
+                          <span className="dot" style={{ background: provider.color }} />
                           <span className="session-title">{title}</span>
-                          {many && <span className="mini-badge">{car.name}</span>}
+                          <span className="session-cost">{formatMoney(session.cost, currency)}</span>
+                          <span className="session-chevron" aria-hidden="true">
+                            <IconChevronRight />
+                          </span>
                         </span>
-                        <span className="session-meta">
-                          {meta}
-                          {session.costMyr != null && <span className="myr-note">RM {session.costMyr.toFixed(2)}</span>}
-                        </span>
-                      </span>
-                      <span className="session-cost">{formatMoney(session.cost, currency)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              {model.recent.length > 5 && (
-                <button type="button" className="text-btn" onClick={() => setExpanded((value) => !value)}>
-                  {expanded ? "Show fewer" : `Show all ${model.recent.length}`}
-                </button>
-              )}
-            </section>
+                        {bits.length > 0 && (
+                          <span className="session-meta">
+                            {bits.map((bit, index) => (
+                              <span className="meta-bit" key={`${bit}-${index}`}>
+                                {bit}
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                        {(session.durationMin != null || session.costMyr != null) && (
+                          <span className="session-extra">
+                            {session.durationMin != null && <span className="meta-bit">{session.durationMin} min</span>}
+                            {session.costMyr != null && <span className="myr-note">RM {session.costMyr.toFixed(2)}</span>}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {model.recent.length > 5 && (
+                  <button type="button" className="show-all" onClick={() => setExpanded((value) => !value)}>
+                    {expanded ? "Show fewer" : `Show all ${model.recent.length}`}
+                  </button>
+                )}
+              </section>
+            </>
           )}
         </>
       )}
