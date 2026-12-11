@@ -64,7 +64,7 @@ export interface Session {
 export interface Settings {
   /** Usable pack size of the primary car. Kept so older builds still see a number. */
   batteryKwh: number;
-  /** Display label. Amounts are not converted when this changes. */
+  /** Display currency. Defaults to SGD. Amounts are not converted when this changes. */
   currency: string;
   /** Typical monthly petrol spend, before the EV. Blank means no comparison. */
   petrolMonthly: number | null;

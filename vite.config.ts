@@ -14,7 +14,9 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
-      injectRegister: "auto",
+      // Registration lives in src/swUpdate.ts so iOS can check for a new worker
+      // on launch and reload once, without the plugin's unguarded reload.
+      injectRegister: false,
       includeAssets: ["favicon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png"],
       manifest: {
         name: "Charge Log",
@@ -32,9 +34,11 @@ export default defineConfig({
         ],
       },
       workbox: {
-        cacheId: "charge-log-v2",
+        cacheId: "charge-log-v3",
+        skipWaiting: true,
+        clientsClaim: true,
         cleanupOutdatedCaches: true,
-        globPatterns: ["**/*.{js,css,html,svg,png,ico,webmanifest}"],
+        globPatterns: ["**/*.{js,css,html,svg,png,ico,webmanifest,woff,woff2}"],
         navigateFallback: "/charge-log/index.html",
         navigateFallbackAllowlist: [/^\/charge-log\/?/],
         runtimeCaching: [

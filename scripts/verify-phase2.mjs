@@ -66,7 +66,9 @@ const manifest = await page.request.get(new URL("manifest.webmanifest", base).hr
 const worker = await page.request.get(new URL("sw.js", base).href);
 if (!manifest.ok() || !worker.ok()) fail(`PWA files missing manifest=${manifest.status()} sw=${worker.status()}`);
 const workerText = await worker.text();
-if (!workerText.includes("charge-log-v2")) fail("service worker is not on the v2 cache");
+if (!workerText.includes("charge-log-v3")) fail("service worker is not on the v3 cache");
+if (!workerText.includes("skipWaiting")) fail("service worker does not skip waiting");
+if (!workerText.includes("clientsClaim")) fail("service worker does not claim clients");
 
 await page.goto(base);
 await page.getByText("S$6.80").first().waitFor();
@@ -75,6 +77,7 @@ if ((await page.getByRole("button", { name: "All", exact: true }).count()) !== 0
 if ((await page.locator(".mini-badge").count()) !== 0) fail("1-car home shows a car badge");
 const migrated = await page.evaluate(() => JSON.parse(localStorage.getItem("charge-log.v1")));
 if (migrated.settings.batteryKwh !== 75) fail("migrated pack size was not kept");
+if (migrated.settings.currency !== "SGD") fail(`currency changed to ${migrated.settings.currency}`);
 if (migrated.sessions[0].kwh !== 10 || migrated.sessions[0].cost !== 6.8) fail("migrated session changed");
 await page.screenshot({ path: `${shots}/phase2-home-one-car.png` });
 
@@ -88,6 +91,37 @@ await page.getByRole("button", { name: "AC", exact: true }).click();
 if ((await page.getByRole("button", { name: "AC", exact: true }).getAttribute("aria-pressed")) !== "true") fail("AC did not toggle on");
 await page.getByRole("button", { name: "AC", exact: true }).click();
 if ((await page.getByRole("button", { name: "AC", exact: true }).getAttribute("aria-pressed")) !== "false") fail("AC did not toggle off");
+await page.getByRole("button", { name: "Tesla Supercharger" }).click();
+if ((await page.getByRole("button", { name: "DC", exact: true }).getAttribute("aria-pressed")) !== "true") {
+  fail("Tesla Supercharger did not select DC");
+}
+await page.getByRole("button", { name: "Volt" }).click();
+if ((await page.getByRole("button", { name: "DC", exact: true }).getAttribute("aria-pressed")) !== "false") {
+  fail("leaving Tesla kept an unconfirmed DC");
+}
+await page.getByRole("button", { name: "Tesla Supercharger" }).click();
+if ((await page.getByRole("button", { name: "DC", exact: true }).getAttribute("aria-pressed")) !== "true") {
+  fail("Tesla Supercharger did not select DC again");
+}
+await page.getByRole("button", { name: "AC", exact: true }).click();
+if ((await page.getByRole("button", { name: "AC", exact: true }).getAttribute("aria-pressed")) !== "true") {
+  fail("AC did not override the Tesla suggestion");
+}
+await page.getByRole("button", { name: "SP Mobility" }).click();
+if ((await page.getByRole("button", { name: "AC", exact: true }).getAttribute("aria-pressed")) !== "true") {
+  fail("leaving Tesla cleared a manual AC choice");
+}
+await page.getByRole("button", { name: "AC", exact: true }).click();
+if ((await page.getByRole("button", { name: "DC", exact: true }).getAttribute("aria-pressed")) !== "false") {
+  fail("DC was selected after clearing AC");
+}
+await page.getByRole("button", { name: "Tesla Supercharger" }).click();
+if ((await page.getByRole("button", { name: "DC", exact: true }).getAttribute("aria-pressed")) !== "false") {
+  fail("Tesla put DC back after it was cleared");
+}
+await page.getByRole("button", { name: "DC", exact: true }).click();
+if ((await page.getByRole("button", { name: "DC", exact: true }).getAttribute("aria-pressed")) !== "true") fail("DC did not toggle back on");
+await page.getByRole("button", { name: "DC", exact: true }).click();
 await page.screenshot({ path: `${shots}/phase2-add-one-car.png`, fullPage: true });
 await page.getByRole("button", { name: "SP Mobility" }).click();
 await page.locator("#field-cost").fill("12.50");
@@ -107,6 +141,18 @@ if (earlyInsights.includes("NaN") || earlyInsights.includes("Infinity")) fail("i
 if (earlyInsights.includes("By car") || earlyInsights.includes("fast DC")) fail("1-car insights showed multi-car or AC/DC copy");
 
 await page.getByRole("button", { name: "Settings" }).click();
+await page.getByRole("heading", { name: "Cars" }).waitFor();
+const currency = page.getByLabel("Default currency");
+if ((await currency.inputValue()) !== "SGD") fail(`default currency was ${await currency.inputValue()}`);
+if ((await currency.locator("option").allTextContents()).join(",") !== "SGD,USD,MYR,EUR,GBP,AUD") {
+  fail("currency dropdown is not the native list");
+}
+if ((await page.getByRole("radiogroup", { name: "Currency" }).count()) !== 0) fail("currency is still a row of pills");
+const addCar = page.getByRole("button", { name: "Add a car" });
+const addCarBox = await addCar.boundingBox();
+if (!addCarBox || addCarBox.y > 360 || addCarBox.y + addCarBox.height > 844) {
+  fail(`Add a car is not at the top of the phone screen: ${JSON.stringify(addCarBox)}`);
+}
 const pack = page.getByLabel("Battery capacity in kilowatt hours");
 if ((await pack.inputValue()) !== "75") fail(`pack size after migration was ${await pack.inputValue()}`);
 if ((await page.getByRole("button", { name: "Primary" }).count()) !== 0) fail("single car shows a Primary control");
