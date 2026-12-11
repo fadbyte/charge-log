@@ -1,4 +1,4 @@
-import type { ProviderId } from "./types";
+import type { ChargeType, EntryCurrency, ProviderId } from "./types";
 
 export interface ParsedReceipt {
   provider: ProviderId | null;
@@ -9,6 +9,8 @@ export interface ParsedReceipt {
   cost: number | null;
   rate: number | null;
   durationMin: number | null;
+  currency: EntryCurrency | null;
+  chargeType: ChargeType | null;
 }
 
 const MONTH =
@@ -23,7 +25,7 @@ export function parseReceipt(raw: string): ParsedReceipt {
   const provider = findProvider(flat);
   const kwh = findKwh(flat);
   const rate = findRate(flat);
-  const cost = findCost(flat, kwh, rate);
+  const money = findMoney(flat, kwh, rate);
   const dateHit = findDate(flat);
   const time = findClock(flat, dateHit);
   const durationMin = findDuration(flat, time);
@@ -34,9 +36,11 @@ export function parseReceipt(raw: string): ParsedReceipt {
     date: dateHit?.date ?? null,
     time,
     kwh,
-    cost,
+    cost: money.cost,
     rate,
     durationMin,
+    currency: money.currency,
+    chargeType: detectChargeType({ text: flat, provider, kwh, durationMin }),
   };
 }
 
@@ -235,53 +239,140 @@ function isMoneyShape(raw: string): boolean {
   return parts[parts.length - 1].length <= 2;
 }
 
-function findCost(text: string, kwh: number | null, rate: number | null): number | null {
+interface MoneyHit {
+  value: number;
+  currency: EntryCurrency | null;
+  rank?: number;
+}
+
+function moneyCode(raw: string | undefined): EntryCurrency | null {
+  if (!raw) return null;
+  const value = raw.toLowerCase();
+  if (value === "rm" || value === "myr") return "MYR";
+  if (value === "sgd" || value === "s$" || value === "$") return "SGD";
+  return null;
+}
+
+function findMoney(text: string, kwh: number | null, rate: number | null): { cost: number | null; currency: EntryCurrency | null } {
   const labelRe =
-    /\b(grand\s*total|total(?:\s*amount)?|amount(?:\s*(?:paid|due))?|you\s*paid|payment|cost)\b\s*[:\-]?\s*(?:sgd|s\$|\$)?\s*(\d{1,5}(?:[.,]\d{1,4})?)(?!\s*k\s*w\s*h)(?!\s*(?:\/|per)\s*k\s*w\s*h)/gi;
-  const labeled: Array<{ rank: number; value: number }> = [];
+    /\b(grand\s*total|total(?:\s*amount)?|amount(?:\s*(?:paid|due))?|you\s*paid|payment|cost)\b\s*[:\-]?\s*(rm|myr|sgd|s\$|\$)?\s*(\d{1,5}(?:[.,]\d{1,4})?)(?!\s*k\s*w\s*h)(?!\s*(?:\/|per)\s*k\s*w\s*h)/gi;
+  const labeled: MoneyHit[] = [];
   for (const match of text.matchAll(labelRe)) {
-    if (!isMoneyShape(match[2])) continue;
-    const value = looseNumber(match[2]);
+    if (!isMoneyShape(match[3])) continue;
+    const value = looseNumber(match[3]);
     if (value == null) continue;
     const label = match[1].toLowerCase();
     const rank = label.startsWith("grand") ? 3 : label.startsWith("total") ? 2 : 1;
-    labeled.push({ rank, value });
+    labeled.push({ rank, value, currency: moneyCode(match[2]) });
   }
   if (labeled.length) {
-    const best = Math.max(...labeled.map((item) => item.rank));
+    const best = Math.max(...labeled.map((item) => item.rank ?? 0));
     const top = labeled.filter((item) => item.rank === best);
-    return top[top.length - 1].value;
+    const chosen = top[top.length - 1];
+    return { cost: chosen.value, currency: chosen.currency };
   }
 
   const currencyRe =
-    /(?:sgd|s\$|\$)\s*(\d{1,5}(?:[.,]\d{1,4})?)(?!\s*(?:\/|per)\s*k\s*w\s*h)(?!\s*k\s*w\s*h)/gi;
-  const candidates: number[] = [];
+    /(rm|myr|sgd|s\$|\$)\s*(\d{1,5}(?:[.,]\d{1,4})?)(?!\s*(?:\/|per)\s*k\s*w\s*h)(?!\s*k\s*w\s*h)/gi;
+  const candidates: MoneyHit[] = [];
   for (const match of text.matchAll(currencyRe)) {
-    if (!isMoneyShape(match[1])) continue;
-    const value = looseNumber(match[1]);
+    if (!isMoneyShape(match[2])) continue;
+    const value = looseNumber(match[2]);
     if (value == null) continue;
     if (rate != null && Math.abs(value - rate) < 0.0001) continue;
-    candidates.push(value);
+    candidates.push({ value, currency: moneyCode(match[1]) });
   }
-  return pickCost(candidates, kwh, rate);
+  return pickMoney(candidates, kwh, rate);
 }
 
-function pickCost(candidates: number[], kwh: number | null, rate: number | null): number | null {
-  if (candidates.length === 0) return null;
-  if (candidates.length === 1) return candidates[0];
+function pickMoney(
+  candidates: MoneyHit[],
+  kwh: number | null,
+  rate: number | null,
+): { cost: number | null; currency: EntryCurrency | null } {
+  if (candidates.length === 0) return { cost: null, currency: null };
+  if (candidates.length === 1) return { cost: candidates[0].value, currency: candidates[0].currency };
   if (rate != null && kwh != null && kwh > 0) {
     const expected = rate * kwh;
-    return [...candidates].sort((a, b) => Math.abs(a - expected) - Math.abs(b - expected))[0];
+    const chosen = [...candidates].sort((a, b) => Math.abs(a.value - expected) - Math.abs(b.value - expected))[0];
+    return { cost: chosen.value, currency: chosen.currency };
   }
   if (kwh != null && kwh > 0) {
-    const plausible = candidates.filter((value) => {
-      const implied = value / kwh;
-      return implied >= 0.05 && implied <= 3;
+    const plausible = candidates.filter((item) => {
+      const implied = item.value / kwh;
+      return implied >= 0.05 && implied <= 8;
     });
     const pool = plausible.length ? plausible : candidates;
-    return kwh >= 1 ? Math.max(...pool) : Math.min(...pool);
+    const chosen = kwh >= 1 ? pool.reduce((best, item) => (item.value > best.value ? item : best)) : pool.reduce((best, item) => (item.value < best.value ? item : best));
+    return { cost: chosen.value, currency: chosen.currency };
   }
-  return Math.max(...candidates);
+  const chosen = candidates.reduce((best, item) => (item.value > best.value ? item : best));
+  return { cost: chosen.value, currency: chosen.currency };
+}
+
+/**
+ * AC / DC from a receipt, in order:
+ * 1. An explicit AC/DC label, or a stated charger power (3.7 kW, 50 kW, …).
+ * 2. Tesla Supercharger is DC.
+ * 3. Average power from kWh and duration: above 22 kW is DC, 11 kW or under is AC.
+ * Tariff is never used. Singapore AC and DC prices overlap.
+ */
+export function detectChargeType(input: {
+  text: string;
+  provider: ProviderId | null;
+  kwh: number | null;
+  durationMin: number | null;
+}): ChargeType | null {
+  const explicit = explicitChargeType(input.text, input.kwh);
+  if (explicit) return explicit;
+  if (input.provider === "tesla") return "dc";
+  if (input.kwh != null && input.kwh > 0 && input.durationMin != null && input.durationMin > 0) {
+    const averageKw = input.kwh / (input.durationMin / 60);
+    if (averageKw > 22) return "dc";
+    if (averageKw <= 11) return "ac";
+  }
+  return null;
+}
+
+function explicitChargeType(text: string, energy: number | null): ChargeType | null {
+  const powers: Array<{ index: number; end: number; kw: number }> = [];
+  for (const match of text.matchAll(/(\d{1,3}(?:\.\d+)?)\s*k\s*w(?!\s*h)/gi)) {
+    const kw = Number(match[1]);
+    if (!Number.isFinite(kw) || kw < 2 || kw > 400) continue;
+    if (energy != null && Math.abs(kw - energy) < 0.05) continue;
+    const index = match.index ?? 0;
+    powers.push({ index, end: index + match[0].length, kw });
+  }
+  const words: Array<{ index: number; end: number; type: ChargeType }> = [];
+  for (const match of text.matchAll(/\b(AC|DC)\b/gi)) {
+    const index = match.index ?? 0;
+    words.push({
+      index,
+      end: index + match[0].length,
+      type: match[1].toLowerCase() === "ac" ? "ac" : "dc",
+    });
+  }
+  for (const power of powers) {
+    let nearest: { type: ChargeType; gap: number } | null = null;
+    for (const word of words) {
+      const gap = gapBetween(power, word);
+      if (gap > 16) continue;
+      if (!nearest || gap < nearest.gap) nearest = { type: word.type, gap };
+    }
+    if (nearest) return nearest.type;
+  }
+  if (words.length > 0) {
+    const types = new Set(words.map((word) => word.type));
+    if (types.size === 1) return words[0].type;
+  }
+  if (powers.length > 0) return powers[0].kw > 22 ? "dc" : "ac";
+  return null;
+}
+
+function gapBetween(left: { index: number; end: number }, right: { index: number; end: number }): number {
+  if (left.end < right.index) return right.index - left.end;
+  if (right.end < left.index) return left.index - right.end;
+  return 0;
 }
 
 function findProvider(text: string): ProviderId | null {

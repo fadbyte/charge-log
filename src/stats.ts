@@ -6,6 +6,7 @@ import {
   formatMoney,
   formatRate,
   isCurrentMonthPartial,
+  knownEnergy,
   longMonth,
   monthKey,
   monthKeyOf,
@@ -13,7 +14,9 @@ import {
   shortMonth,
   sumMoney,
 } from "./format";
+import { normalizeSettings } from "./storage";
 import { providerById, PROVIDERS, type ProviderId, type Session, type Settings } from "./types";
+import { listVehicles, resolveVehicle, resolveVehicleId } from "./vehicles";
 
 export interface ChartMonth {
   key: string;
@@ -27,6 +30,8 @@ export interface HomeModel {
   eyebrow: string;
   spend: number;
   kwh: number;
+  /** False when this month's energy was never logged, so the UI can skip "0 kWh". */
+  showEnergy: boolean;
   count: number;
   chart: ChartMonth[];
   chartSummary: string;
@@ -58,11 +63,15 @@ function sessionsInMonth(sessions: Session[], key: string): Session[] {
 }
 
 function totalCost(sessions: Session[]): number {
-  return sumMoney(sessions.map((session) => session.cost));
+  return sumMoney(sessions.map((session) => (Number.isFinite(session.cost) ? session.cost : 0)));
 }
 
 function totalKwh(sessions: Session[]): number {
-  return sessions.reduce((sum, session) => sum + session.kwh, 0);
+  return sessions.reduce((sum, session) => sum + (knownEnergy(session.kwh) ?? 0), 0);
+}
+
+function hasEnergy(sessions: Session[]): boolean {
+  return sessions.some((session) => knownEnergy(session.kwh) != null);
 }
 
 export function buildHome(sessions: Session[], now = new Date()): HomeModel {
@@ -74,6 +83,7 @@ export function buildHome(sessions: Session[], now = new Date()): HomeModel {
     eyebrow: `This month · ${longMonth(current)}`,
     spend: totalCost(monthSessions),
     kwh: totalKwh(monthSessions),
+    showEnergy: hasEnergy(monthSessions),
     count: monthSessions.length,
     chart,
     chartSummary: chart.map((month) => `${longMonth(month.key)} ${chartAmount(month.total)}`).join(", "),
@@ -109,16 +119,21 @@ function buildChart(sessions: Session[], now: Date): ChartMonth[] {
 }
 
 export function buildInsights(sessions: Session[], settings: Settings, now = new Date()): InsightCard[] {
+  const ready = normalizeSettings(settings);
   const cards: InsightCard[] = [];
-  const price = priceCard(sessions, settings.currency);
+  const price = priceCard(sessions, ready.currency);
   if (price) cards.push(price);
-  const change = changeCard(sessions, settings.currency, now);
+  const change = changeCard(sessions, ready.currency, now);
   if (change) cards.push(change);
-  const efficiency = efficiencyCard(sessions, settings.currency);
+  const acdc = acdcCard(sessions, ready.currency, now);
+  if (acdc) cards.push(acdc);
+  const cars = carsCard(sessions, ready, now);
+  if (cars) cards.push(cars);
+  const efficiency = efficiencyCard(sessions, ready);
   if (efficiency) cards.push(efficiency);
-  const loss = lossCard(sessions, settings.batteryKwh);
+  const loss = lossCard(sessions, ready);
   if (loss) cards.push(loss);
-  const petrol = petrolCard(sessions, settings, now);
+  const petrol = petrolCard(sessions, ready, now);
   if (petrol) cards.push(petrol);
   return cards;
 }
@@ -127,7 +142,8 @@ export function missingHint(sessions: Session[], settings: Settings, cards: Insi
   if (sessions.length === 0) return null;
   const present = new Set(cards.map((card) => card.id));
   const missing: string[] = [];
-  if (!present.has("efficiency")) missing.push("odometer readings");
+  const carsKnowDistance = cards.some((card) => card.id === "cars" && card.rows?.some((row) => row.note?.includes("/km")));
+  if (!present.has("efficiency") && !carsKnowDistance) missing.push("odometer readings");
   if (!present.has("loss")) missing.push("battery percent");
   if (!present.has("petrol") && !(settings.petrolMonthly != null && settings.petrolMonthly > 0)) {
     missing.push("a petrol figure in Settings");
@@ -137,9 +153,9 @@ export function missingHint(sessions: Session[], settings: Settings, cards: Insi
 }
 
 function priceCard(sessions: Session[], currency: string): InsightCard | null {
-  const usable = sessions.filter((session) => session.kwh > 0);
-  if (usable.length === 0) return null;
+  const usable = sessions.filter((session) => knownEnergy(session.kwh) != null);
   const kwh = totalKwh(usable);
+  if (!(kwh > 0)) return null;
   const cost = totalCost(usable);
   const grouped = new Map<ProviderId, Session[]>();
   for (const session of usable) {
@@ -160,7 +176,9 @@ function priceCard(sessions: Session[], currency: string): InsightCard | null {
         rate: providerCost / providerKwh,
       };
     })
+    .filter((row) => Number.isFinite(row.rate))
     .sort((a, b) => a.rate - b.rate);
+  if (rows.length === 0) return null;
   const cheapest = rows.length >= 2 ? rows[0] : null;
   const countWord = rows.length < COUNT_WORDS.length ? COUNT_WORDS[rows.length] : String(rows.length);
   const body = cheapest
@@ -194,13 +212,18 @@ function changeCard(sessions: Session[], currency: string, now: Date): InsightCa
   const thisLabel = longMonth(currentKey);
   const lastLabel = longMonth(previousKey);
   const partial = isCurrentMonthPartial(now);
-  const energy = `Energy is ${formatKwhCompact(totalKwh(current))}, versus ${formatKwhCompact(totalKwh(previous))} in ${lastLabel}.`;
+  const thisKwh = totalKwh(current);
+  const lastKwh = totalKwh(previous);
+  const energy =
+    thisKwh > 0 || lastKwh > 0
+      ? ` Energy is ${formatKwhCompact(thisKwh)}, versus ${formatKwhCompact(lastKwh)} in ${lastLabel}.`
+      : "";
   if (Math.abs(diff) < 0.005) {
     return {
       id: "change",
       kicker: "This month vs last",
       stat: "About the same",
-      body: `${thisLabel} and ${lastLabel} are both ${formatMoney(thisCost, currency)}.${partial ? " The month isn't over." : ""} ${energy}`,
+      body: `${thisLabel} and ${lastLabel} are both ${formatMoney(thisCost, currency)}.${partial ? " The month isn't over." : ""}${energy}`,
     };
   }
   const direction = diff > 0 ? "more" : "less";
@@ -214,16 +237,97 @@ function changeCard(sessions: Session[], currency: string, now: Date): InsightCa
     id: "change",
     kicker: "This month vs last",
     stat: `${formatMoney(Math.abs(diff), currency)} ${direction}`,
-    body: `${spend}, against ${formatMoney(lastCost, currency)} in ${lastLabel}${percent}.${tail} ${energy}`,
+    body: `${spend}, against ${formatMoney(lastCost, currency)} in ${lastLabel}${percent}.${tail}${energy}`,
   };
+}
+
+function acdcCard(sessions: Session[], currency: string, now: Date): InsightCard | null {
+  const key = monthKeyOf(now);
+  const month = sessionsInMonth(sessions, key);
+  const tagged = month.filter((session) => session.chargeType === "ac" || session.chargeType === "dc");
+  if (tagged.length === 0) return null;
+  const ac = totalCost(month.filter((session) => session.chargeType === "ac"));
+  const dc = totalCost(month.filter((session) => session.chargeType === "dc"));
+  const spend = totalCost(month);
+  const label = longMonth(key);
+  const untagged = month.length - tagged.length;
+  const blank =
+    untagged > 0 ? ` ${untagged} ${untagged === 1 ? "session isn't" : "sessions aren't"} tagged.` : "";
+  if (dc <= 0 && ac > 0) {
+    return {
+      id: "acdc",
+      kicker: "AC and DC",
+      stat: "All AC",
+      body: `${label} charging that was tagged is AC, ${formatMoney(ac, currency)} of ${formatMoney(spend, currency)}.${blank}`,
+    };
+  }
+  const share = spend > 0 ? Math.round((dc / spend) * 100) : 0;
+  if (ac <= 0) {
+    const stat = spend > 0 && dc < spend - 0.005 ? `${share}% fast DC` : "All fast DC";
+    return {
+      id: "acdc",
+      kicker: "AC and DC",
+      stat,
+      body: `Fast DC was ${formatMoney(dc, currency)} of ${label}'s ${formatMoney(spend, currency)}.${blank}`,
+    };
+  }
+  return {
+    id: "acdc",
+    kicker: "AC and DC",
+    stat: `${share}% fast DC`,
+    body: `Fast DC was ${formatMoney(dc, currency)} of ${label}'s ${formatMoney(spend, currency)}. AC was ${formatMoney(ac, currency)}.${blank}`,
+  };
+}
+
+function carsCard(sessions: Session[], settings: Settings, now: Date): InsightCard | null {
+  const vehicles = listVehicles(settings);
+  if (vehicles.length < 2 || sessions.length === 0) return null;
+  const key = monthKeyOf(now);
+  const rows: InsightRow[] = vehicles.map((vehicle) => {
+    const mine = sessions.filter((session) => resolveVehicleId(session, settings) === vehicle.id);
+    const month = mine.filter((session) => monthKey(session.startedAt) === key);
+    const monthPriced = month.filter((session) => knownEnergy(session.kwh) != null);
+    const allPriced = mine.filter((session) => knownEnergy(session.kwh) != null);
+    const priced = totalKwh(monthPriced) > 0 ? monthPriced : allPriced;
+    const energy = totalKwh(priced);
+    const rate = energy > 0 ? totalCost(priced) / energy : null;
+    const stretch = stretchTotals(mine);
+    const perKm = stretch && stretch.cost > 0 ? stretch.cost / stretch.distance : null;
+    const note = [
+      rate != null && Number.isFinite(rate) ? `${formatRate(rate, settings.currency)}/kWh` : null,
+      perKm != null && Number.isFinite(perKm) ? `${formatMoney(perKm, settings.currency)}/km` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return {
+      id: vehicle.id,
+      label: vehicle.name,
+      value: formatMoney(totalCost(month), settings.currency),
+      note: note || undefined,
+    };
+  });
+  return {
+    id: "cars",
+    kicker: "By car",
+    stat: `${vehicles.length} cars`,
+    body: `${longMonth(key)} spend for each car.`,
+    rows,
+  };
+}
+
+interface Stretch {
+  distance: number;
+  kwh: number;
+  cost: number;
 }
 
 /**
  * Energy bought between odometer readings is the kWh on the session where the
  * earlier reading was taken, plus any sessions after it and before the next
  * reading. The fill at the later reading belongs to the following stretch.
+ * Dollar-only sessions still count toward the cost of the stretch.
  */
-function efficiencyCard(sessions: Session[], currency: string): InsightCard | null {
+function stretchTotals(sessions: Session[]): Stretch | null {
   const marked = sessions
     .filter((session) => session.odometerKm != null && session.odometerKm >= 0)
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt) || (a.odometerKm ?? 0) - (b.odometerKm ?? 0));
@@ -239,14 +343,42 @@ function efficiencyCard(sessions: Session[], currency: string): InsightCard | nu
     distance += leg;
     for (const session of sessions) {
       if (session.startedAt >= start.startedAt && session.startedAt < end.startedAt) {
-        kwh += session.kwh;
-        cost += session.cost;
+        kwh += knownEnergy(session.kwh) ?? 0;
+        cost += Number.isFinite(session.cost) ? session.cost : 0;
       }
     }
   }
-  if (distance < 1 || kwh <= 0) return null;
-  const per100 = (kwh / distance) * 100;
+  if (distance < 1 || (kwh <= 0 && cost <= 0)) return null;
+  return { distance, kwh, cost };
+}
+
+function efficiencyCard(sessions: Session[], settings: Settings): InsightCard | null {
+  const vehicles = listVehicles(settings);
+  const spans = vehicles
+    .map((vehicle) => ({
+      vehicle,
+      totals: stretchTotals(sessions.filter((session) => resolveVehicleId(session, settings) === vehicle.id)),
+    }))
+    .filter((item): item is { vehicle: (typeof vehicles)[number]; totals: Stretch } => item.totals != null);
+  if (spans.length !== 1) return null;
+  const card = efficiencyFromTotals(spans[0].totals, settings.currency);
+  if (!card || vehicles.length < 2) return card;
+  return { ...card, body: `${spans[0].vehicle.name}. ${card.body}` };
+}
+
+function efficiencyFromTotals(totals: Stretch, currency: string): InsightCard | null {
+  const { distance, kwh, cost } = totals;
+  if (kwh <= 0 && cost <= 0) return null;
   const perKm = cost / distance;
+  if (kwh <= 0) {
+    return {
+      id: "efficiency",
+      kicker: "Cost per km",
+      stat: formatMoney(perKm, currency),
+      body: `Per kilometre, over ${formatKm(distance)} between odometer readings.`,
+    };
+  }
+  const per100 = (kwh / distance) * 100;
   if (cost <= 0) {
     return {
       id: "efficiency",
@@ -263,27 +395,39 @@ function efficiencyCard(sessions: Session[], currency: string): InsightCard | nu
   };
 }
 
-function lossCard(sessions: Session[], capacity: number): InsightCard | null {
+function lossCard(sessions: Session[], settings: Settings): InsightCard | null {
   let added = 0;
   let paid = 0;
   let count = 0;
+  const packs = new Set<number>();
   for (const session of sessions) {
+    const energy = knownEnergy(session.kwh);
     if (session.batteryBefore == null || session.batteryAfter == null) continue;
     if (session.batteryAfter <= session.batteryBefore) continue;
     if (session.batteryBefore < 0 || session.batteryAfter > 100) continue;
-    if (session.kwh <= 0) continue;
+    if (energy == null) continue;
+    const capacity = resolveVehicle(session, settings).batteryKwh;
     added += ((session.batteryAfter - session.batteryBefore) / 100) * capacity;
-    paid += session.kwh;
+    paid += energy;
+    packs.add(capacity);
     count += 1;
   }
   if (count === 0 || paid <= 0) return null;
   const sessionWord = count === 1 ? "session" : "sessions";
+  const packNote =
+    packs.size <= 1
+      ? `This assumes a ${trimCapacity([...packs][0] ?? settings.batteryKwh)} kWh pack.`
+      : "This uses each car's pack size.";
   if (added > paid + 0.05) {
+    const hint =
+      packs.size <= 1
+        ? `The ${trimCapacity([...packs][0] ?? settings.batteryKwh)} kWh pack size in Settings may be high.`
+        : "One of the pack sizes in Settings may be high.";
     return {
       id: "loss",
       kicker: "Charging loss",
       stat: "Check pack size",
-      body: `Battery readings imply ${formatKwhTenth(added)} added, which is more than the ${formatKwhTenth(paid)} you paid for across ${count} ${sessionWord}. The ${trimCapacity(capacity)} kWh pack size in Settings may be high.`,
+      body: `Battery readings imply ${formatKwhTenth(added)} added, which is more than the ${formatKwhTenth(paid)} you paid for across ${count} ${sessionWord}. ${hint}`,
     };
   }
   const lossPct = Math.round(((paid - added) / paid) * 100);
@@ -292,7 +436,7 @@ function lossCard(sessions: Session[], capacity: number): InsightCard | null {
     id: "loss",
     kicker: "Charging loss",
     stat,
-    body: `Of the ${formatKwhTenth(paid)} you paid for, about ${formatKwhTenth(added)} reached the battery, across ${count} ${sessionWord}. This assumes a ${trimCapacity(capacity)} kWh pack.`,
+    body: `Of the ${formatKwhTenth(paid)} you paid for, about ${formatKwhTenth(added)} reached the battery, across ${count} ${sessionWord}. ${packNote}`,
   };
 }
 

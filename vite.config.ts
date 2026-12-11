@@ -32,6 +32,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        cacheId: "charge-log-v2",
+        cleanupOutdatedCaches: true,
         globPatterns: ["**/*.{js,css,html,svg,png,ico,webmanifest}"],
         navigateFallback: "/charge-log/index.html",
         navigateFallbackAllowlist: [/^\/charge-log\/?/],
@@ -40,7 +42,7 @@ export default defineConfig({
             urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/.*/i,
             handler: "CacheFirst",
             options: {
-              cacheName: "cdn-ocr",
+              cacheName: "cdn-ocr-v2",
               expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [0, 200] },
             },

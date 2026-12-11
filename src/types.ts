@@ -22,13 +22,29 @@ export function providerById(id: ProviderId): ProviderInfo {
   return PROVIDERS.find((provider) => provider.id === id) ?? PROVIDERS[4];
 }
 
+/** Stable id for the car created from a pre-multi-car settings blob. */
+export const LEGACY_VEHICLE_ID = "car-default";
+
+export type ChargeType = "ac" | "dc";
+
+export type EntryCurrency = "SGD" | "MYR";
+
+export interface Vehicle {
+  id: string;
+  name: string;
+  /** Usable pack size, for the charging-loss estimate. */
+  batteryKwh: number;
+}
+
 export interface Session {
   id: string;
   provider: ProviderId;
   location: string;
   /** ISO 8601, Singapore wall time when entered in the app. */
   startedAt: string;
-  kwh: number;
+  /** Null when the user logged a dollar amount without energy. */
+  kwh: number | null;
+  /** Stored in SGD. MYR entries are converted before saving. */
   cost: number;
   /** Price per kWh from the receipt, when we know it. */
   rate: number | null;
@@ -36,17 +52,27 @@ export interface Session {
   odometerKm: number | null;
   batteryBefore: number | null;
   batteryAfter: number | null;
+  /** Null on sessions saved before multi-car. Those belong to the original car. */
+  vehicleId: string | null;
+  chargeType: ChargeType | null;
+  /** Ringgit paid, when this session was entered in MYR. */
+  costMyr: number | null;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface Settings {
-  /** Usable pack size, for the charging-loss estimate. */
+  /** Usable pack size of the primary car. Kept so older builds still see a number. */
   batteryKwh: number;
   /** Display label. Amounts are not converted when this changes. */
   currency: string;
   /** Typical monthly petrol spend, before the EV. Blank means no comparison. */
   petrolMonthly: number | null;
+  vehicles: Vehicle[];
+  primaryVehicleId: string;
+  /** Car that sessions with a null vehicleId belong to. */
+  legacyVehicleId: string;
+  lastVehicleId: string | null;
 }
 
 export interface Database {
@@ -56,8 +82,18 @@ export interface Database {
 
 export const CURRENCIES = ["SGD", "USD", "MYR", "EUR", "GBP", "AUD"] as const;
 
+export const DEFAULT_VEHICLE: Vehicle = {
+  id: LEGACY_VEHICLE_ID,
+  name: "Car",
+  batteryKwh: 60,
+};
+
 export const DEFAULT_SETTINGS: Settings = {
   batteryKwh: 60,
   currency: "SGD",
   petrolMonthly: null,
+  vehicles: [{ ...DEFAULT_VEHICLE }],
+  primaryVehicleId: DEFAULT_VEHICLE.id,
+  legacyVehicleId: DEFAULT_VEHICLE.id,
+  lastVehicleId: null,
 };
