@@ -3,6 +3,8 @@ import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
+  // GitHub Pages project site: https://fadbyte.github.io/charge-log/
+  base: "/charge-log/",
   preview: {
     host: "0.0.0.0",
     port: 4173,
@@ -18,8 +20,8 @@ export default defineConfig({
         name: "Charge Log",
         short_name: "Charge Log",
         description: "A simple log of EV charging spend.",
-        start_url: "/",
-        scope: "/",
+        start_url: "/charge-log/",
+        scope: "/charge-log/",
         display: "standalone",
         background_color: "#F3F0E8",
         theme_color: "#F3F0E8",
@@ -31,7 +33,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,ico,webmanifest}"],
-        navigateFallback: "index.html",
+        navigateFallback: "/charge-log/index.html",
+        navigateFallbackAllowlist: [/^\/charge-log\/?/],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/.*/i,

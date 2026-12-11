@@ -1,7 +1,7 @@
 import { chromium, devices } from "playwright";
 import { mkdir } from "node:fs/promises";
 
-const base = "http://127.0.0.1:4173";
+const base = "http://127.0.0.1:4173/charge-log/";
 await mkdir("screenshots", { recursive: true });
 
 const browser = await chromium.launch();
@@ -14,8 +14,8 @@ const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (error) => errors.push(String(error)));
 
-const manifest = await page.request.get(`${base}/manifest.webmanifest`);
-const worker = await page.request.get(`${base}/sw.js`);
+const manifest = await page.request.get(new URL("manifest.webmanifest", base).href);
+const worker = await page.request.get(new URL("sw.js", base).href);
 if (!manifest.ok() || !worker.ok()) {
   throw new Error(`PWA files missing manifest=${manifest.status()} sw=${worker.status()}`);
 }
