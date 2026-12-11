@@ -7,9 +7,31 @@ export function IconGear() {
   );
 }
 
+export function IconHome() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M12.48 3.15a.75.75 0 0 0-.96 0L3.15 10.2a.75.75 0 0 0 .48 1.32H5.1V20.1c0 .58.47 1.05 1.05 1.05h3.7v-5.7h4.3v5.7h3.7c.58 0 1.05-.47 1.05-1.05v-8.58h1.47a.75.75 0 0 0 .48-1.32L12.48 3.15Z"
+      />
+    </svg>
+  );
+}
+
+export function IconInsights() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M4 13.15c0-.9.73-1.63 1.63-1.63h1.24c.9 0 1.63.73 1.63 1.63V19.1c0 .9-.73 1.63-1.63 1.63H5.63C4.73 20.73 4 20 4 19.1v-5.95Zm7.15-5.2c0-.9.73-1.63 1.63-1.63h1.24c.9 0 1.63.73 1.63 1.63v11.15c0 .9-.73 1.63-1.63 1.63h-1.24c-.9 0-1.63-.73-1.63-1.63V7.95Zm7.15-3.05c0-.9.73-1.63 1.63-1.63h1.24c.9 0 1.63.73 1.63 1.63V19.1c0 .9-.73 1.63-1.63 1.63h-1.24c-.9 0-1.63-.73-1.63-1.63V4.9Z"
+      />
+    </svg>
+  );
+}
+
 export function IconPlus() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+    <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round">
       <path d="M12 5v14M5 12h14" />
     </svg>
   );
@@ -17,8 +39,16 @@ export function IconPlus() {
 
 export function IconBack() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M15 5 8 12l7 7" />
+    <svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M10 2 2 10l8 8" />
+    </svg>
+  );
+}
+
+export function IconChevronRight() {
+  return (
+    <svg width="8" height="14" viewBox="0 0 8 14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m1.2 1.2 5.4 5.8-5.4 5.8" />
     </svg>
   );
 }
@@ -27,6 +57,15 @@ export function IconChevron({ direction }: { direction: "up" | "down" }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: direction === "up" ? "rotate(180deg)" : undefined }}>
       <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+export function IconCamera() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4.2 8.2h2.7l1.3-2h7.6l1.3 2h2.7A1.6 1.6 0 0 1 21.4 9.8v8.2a1.6 1.6 0 0 1-1.6 1.6H4.2a1.6 1.6 0 0 1-1.6-1.6V9.8a1.6 1.6 0 0 1 1.6-1.6Z" />
+      <circle cx="12" cy="13.6" r="3.1" />
     </svg>
   );
 }

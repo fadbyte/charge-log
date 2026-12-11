@@ -1,4 +1,4 @@
-import { IconPlus } from "./Icons";
+import { IconHome, IconInsights, IconPlus } from "./Icons";
 
 export function TabBar({
   active,
@@ -14,11 +14,14 @@ export function TabBar({
   return (
     <nav className="tabbar" aria-label="Primary">
       <button type="button" className={active === "home" ? "tab on" : "tab"} aria-current={active === "home" ? "page" : undefined} onClick={onHome}>
-        Home
+        <IconHome />
+        <span>Home</span>
       </button>
-      <button type="button" className="tab-add" onClick={onAdd}>
-        <IconPlus />
-        Add
+      <button type="button" className="tab tab-add" onClick={onAdd}>
+        <span className="tab-mark">
+          <IconPlus />
+        </span>
+        <span>Add</span>
       </button>
       <button
         type="button"
@@ -26,7 +29,8 @@ export function TabBar({
         aria-current={active === "insights" ? "page" : undefined}
         onClick={onInsights}
       >
-        Insights
+        <IconInsights />
+        <span>Insights</span>
       </button>
     </nav>
   );

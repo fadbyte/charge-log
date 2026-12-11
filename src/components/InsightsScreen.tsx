@@ -13,7 +13,7 @@ export function InsightsScreen({
   return (
     <div className="page">
       <header className="topbar">
-        <h1>Insights</h1>
+        <h1 className="large-title">Insights</h1>
         <button type="button" className="icon-btn" aria-label="Settings" onClick={onSettings}>
           <IconGear />
         </button>
@@ -22,7 +22,7 @@ export function InsightsScreen({
       {cards.length === 0 ? (
         <div className="empty">
           <h2>Nothing to sum up yet</h2>
-          <p>Add a few charging sessions and this page will start talking.</p>
+          <p>Add a few sessions.</p>
         </div>
       ) : (
         <div className="stack">

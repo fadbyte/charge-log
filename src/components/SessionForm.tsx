@@ -11,7 +11,7 @@ import { fxNote, loadFx, readCachedFx, type FxQuote } from "../fx";
 import { readReceipt } from "../ocr";
 import type { ParsedReceipt } from "../parseReceipt";
 import { PROVIDERS, type ChargeType, type EntryCurrency, type ProviderId, type Session, type Vehicle } from "../types";
-import { IconBack, IconChevron } from "./Icons";
+import { IconBack, IconCamera, IconChevron, IconChevronRight } from "./Icons";
 
 interface FormState {
   provider: ProviderId | null;
@@ -131,7 +131,7 @@ export function SessionForm({
   const [sgdCustom, setSgdCustom] = useState(session?.costMyr != null);
   const [note, setNote] = useState<Note>({
     tone: "idle",
-    text: "Drop it here, or choose from your photos.",
+    text: "",
   });
   const rateTouched = useRef(session?.rate != null);
   const chargeChoice = useRef<ChargeChoice>(initialChargeChoice());
@@ -442,34 +442,22 @@ export function SessionForm({
   const after = parseNum(form.batteryAfter);
   const soft = before != null && after != null && after < before ? "Battery after is lower than before. You can still save." : null;
   const symbol = currencySymbol(currency);
-  const moneyToggle = (
-    <span className="money-toggle" role="group" aria-label="Cost currency">
-      {(["SGD", "MYR"] as const).map((code) => (
-        <button
-          key={code}
-          type="button"
-          className={form.money === code ? "on" : undefined}
-          aria-pressed={form.money === code}
-          onClick={() => chooseMoney(code)}
-        >
-          {code}
-        </button>
-      ))}
-    </span>
-  );
 
   return (
     <form className="page page-form" onSubmit={submit} noValidate>
-      <header className="form-head">
+      <header className="form-nav">
         <button type="button" className="back" onClick={() => onClose(dirty)}>
           <IconBack />
           Back
         </button>
-        <h1>{session ? "Edit session" : "Add a charge"}</h1>
+        <button type="submit" className="nav-save">
+          Save
+        </button>
       </header>
+      <h1 className="large-title">{session ? "Edit session" : "Add a charge"}</h1>
 
       <label
-        className={hot ? "drop hot" : "drop"}
+        className={hot ? "scan-row hot" : "scan-row"}
         onDragOver={(event) => {
           event.preventDefault();
           setHot(true);
@@ -493,29 +481,35 @@ export function SessionForm({
             if (file) takeFile(file);
           }}
         />
-        <span className="drop-row">
-          {preview && <img src={preview} alt="" />}
-          {note.tone === "reading" && <span className="spinner" aria-hidden="true" />}
-          <span className="drop-copy">
-            <strong>{preview ? "Choose another photo" : "Add a receipt photo"}</strong>
+        <span className="scan-icon" aria-hidden="true">
+          <IconCamera />
+        </span>
+        <span className="scan-copy">
+          <span className="scan-title">Scan receipt photo</span>
+          {note.tone !== "idle" && (
             <span className={note.tone === "warn" ? "note warn" : note.tone === "good" ? "note good" : "note"} aria-live="polite">
               {note.text}
             </span>
-          </span>
+          )}
+        </span>
+        {preview && <img className="scan-thumb" src={preview} alt="" />}
+        {note.tone === "reading" && <span className="spinner" aria-hidden="true" />}
+        <span className="scan-chevron" aria-hidden="true">
+          <IconChevronRight />
         </span>
       </label>
 
       {vehicles.length >= 2 && (
         <div>
-          <p className="group-label">Car</p>
-          <div className="chips" role="group" aria-label="Car">
+          <h2 className="section-header">Car</h2>
+          <div className="ios-segment" role="group" aria-label="Car">
             {vehicles.map((vehicle) => {
               const selected = form.vehicleId === vehicle.id;
               return (
                 <button
                   key={vehicle.id}
                   type="button"
-                  className={selected ? "chip on" : "chip"}
+                  className={selected ? "on" : undefined}
                   aria-pressed={selected}
                   onClick={() => {
                     setDirty(true);
@@ -531,17 +525,17 @@ export function SessionForm({
       )}
 
       <div id="provider-group">
-        <p className="group-label">Provider</p>
-        <div className="chips">
+        <h2 className="section-header">Provider</h2>
+        <div className="card provider-card" role="group" aria-label="Provider">
           {PROVIDERS.map((provider) => {
             const selected = form.provider === provider.id;
             return (
               <button
                 key={provider.id}
                 type="button"
-                className={selected ? "chip on" : "chip"}
+                className={selected ? "pill on" : "pill"}
                 aria-pressed={selected}
-                style={selected ? { background: provider.color, color: provider.onColor, borderColor: provider.color } : undefined}
+                style={selected ? { background: provider.color, color: provider.onColor } : undefined}
                 onClick={() => {
                   mark("provider");
                   setForm((current) => {
@@ -560,82 +554,36 @@ export function SessionForm({
           })}
         </div>
         {errors.provider && (
-          <p className="field-error" role="alert">
+          <p className="form-error" role="alert">
             {errors.provider}
           </p>
         )}
       </div>
 
-      <div>
-        <p className="group-label">Charger</p>
-        <div className="segment" role="group" aria-label="Charger type">
-          {(["ac", "dc"] as const).map((type) => {
-            const selected = form.chargeType === type;
-            return (
+      <h2 className="section-header">Cost & energy</h2>
+      <div className="card group">
+        <div className="inset-row segment-row">
+          <span className="row-label" id="currency-label">
+            Currency
+          </span>
+          <div className="ios-segment" role="group" aria-label="Cost currency">
+            {(["SGD", "MYR"] as const).map((code) => (
               <button
-                key={type}
+                key={code}
                 type="button"
-                className={selected ? "on" : undefined}
-                aria-pressed={selected}
-                onClick={() => {
-                  setDirty(true);
-                  setForm((current) => {
-                    const choice = chargeChoiceAfterPill(
-                      { ...chargeChoice.current, chargeType: current.chargeType },
-                      type,
-                    );
-                    chargeChoice.current = choice;
-                    return { ...current, chargeType: choice.chargeType };
-                  });
-                }}
+                className={form.money === code ? "on" : undefined}
+                aria-pressed={form.money === code}
+                onClick={() => chooseMoney(code)}
               >
-                {type.toUpperCase()}
+                {code}
               </button>
-            );
-          })}
+            ))}
+          </div>
         </div>
-      </div>
-
-      <div className="grid-2">
-        <Field
-          id="field-date"
-          label="Date"
-          type="date"
-          value={form.date}
-          error={errors.date}
-          onChange={(value) => {
-            mark("date");
-            setForm((current) => ({ ...current, date: value }));
-          }}
-        />
-        <Field
-          id="field-time"
-          label="Time"
-          type="time"
-          value={form.time}
-          error={errors.time}
-          onChange={(value) => {
-            mark("time");
-            setForm((current) => ({ ...current, time: value.slice(0, 5) }));
-          }}
-        />
-      </div>
-
-      <div className="grid-2">
-        <Field
-          id="field-kwh"
-          label="Energy"
-          value={form.kwh}
-          suffix="kWh"
-          placeholder="Optional"
-          error={errors.kwh}
-          onChange={(value) => updateAmounts("kwh", value)}
-        />
         {form.money === "SGD" ? (
-          <Field
+          <Row
             id="field-cost"
             label="Cost"
-            labelAside={moneyToggle}
             value={form.cost}
             prefix={symbol}
             error={errors.cost}
@@ -646,10 +594,9 @@ export function SessionForm({
             }}
           />
         ) : (
-          <Field
+          <Row
             id="field-myr"
             label="Cost"
-            labelAside={moneyToggle}
             value={form.myr}
             prefix="RM"
             error={errors.myr}
@@ -669,11 +616,8 @@ export function SessionForm({
             }}
           />
         )}
-      </div>
-
-      {form.money === "MYR" && (
-        <div className="myr-preview">
-          <Field
+        {form.money === "MYR" && (
+          <Row
             id="field-cost"
             label="In SGD"
             value={form.cost}
@@ -684,20 +628,99 @@ export function SessionForm({
               const cost = parseNum(form.cost);
               if (cost != null) setForm((current) => ({ ...current, cost: cost.toFixed(2) }));
             }}
+            footer={
+              <span className="fx-inline">
+                <span>{fxNote(fx)}</span>
+                {sgdCustom && (
+                  <button type="button" className="linkish" onClick={applyLiveRate}>
+                    Use rate
+                  </button>
+                )}
+              </span>
+            }
           />
-          <p className="fx-note">
-            <span>{fxNote(fx)}</span>
-            {sgdCustom && (
-              <button type="button" className="linkish" onClick={applyLiveRate}>
-                Use rate
-              </button>
-            )}
-          </p>
+        )}
+        <Row
+          id="field-kwh"
+          label="Energy"
+          value={form.kwh}
+          suffix="kWh"
+          placeholder="Optional"
+          error={errors.kwh}
+          onChange={(value) => updateAmounts("kwh", value)}
+        />
+        <div className="inset-row segment-row">
+          <span className="row-label">Charger</span>
+          <div className="ios-segment" role="group" aria-label="Charger type">
+            {(["ac", "dc"] as const).map((type) => {
+              const selected = form.chargeType === type;
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  className={selected ? "on" : undefined}
+                  aria-pressed={selected}
+                  onClick={() => {
+                    setDirty(true);
+                    setForm((current) => {
+                      const choice = chargeChoiceAfterPill(
+                        { ...chargeChoice.current, chargeType: current.chargeType },
+                        type,
+                      );
+                      chargeChoice.current = choice;
+                      return { ...current, chargeType: choice.chargeType };
+                    });
+                  }}
+                >
+                  {type.toUpperCase()}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      )}
+      </div>
 
-      <div className="grid-2">
-        <Field
+      <h2 className="section-header">When & where</h2>
+      <div className="card group">
+        <Row
+          id="field-date"
+          label="Date"
+          type="date"
+          value={form.date}
+          error={errors.date}
+          onChange={(value) => {
+            mark("date");
+            setForm((current) => ({ ...current, date: value }));
+          }}
+        />
+        <Row
+          id="field-time"
+          label="Time"
+          type="time"
+          value={form.time}
+          error={errors.time}
+          onChange={(value) => {
+            mark("time");
+            setForm((current) => ({ ...current, time: value.slice(0, 5) }));
+          }}
+        />
+        <Row
+          id="field-location"
+          label="Location"
+          value={form.location}
+          placeholder="Mall, street, or site"
+          inputMode="text"
+          error={errors.location}
+          onChange={(value) => {
+            mark("location");
+            setForm((current) => ({ ...current, location: value }));
+          }}
+        />
+      </div>
+
+      <h2 className="section-header">Rate & minutes</h2>
+      <div className="card group">
+        <Row
           id="field-rate"
           label="Rate"
           value={form.rate}
@@ -709,7 +732,7 @@ export function SessionForm({
             setForm((current) => ({ ...current, rate: value }));
           }}
         />
-        <Field
+        <Row
           id="field-duration"
           label="Minutes"
           value={form.duration}
@@ -720,29 +743,13 @@ export function SessionForm({
             setForm((current) => ({ ...current, duration: value }));
           }}
         />
-      </div>
-
-      <Field
-        id="field-location"
-        label="Location"
-        value={form.location}
-        placeholder="Mall, street, or site"
-        inputMode="text"
-        error={errors.location}
-        onChange={(value) => {
-          mark("location");
-          setForm((current) => ({ ...current, location: value }));
-        }}
-      />
-
-      <div className="more">
-        <button type="button" className="more-toggle" aria-expanded={more} onClick={() => setMore((value) => !value)}>
+        <button type="button" className="disclosure" aria-expanded={more} onClick={() => setMore((value) => !value)}>
           Odometer and battery
           <IconChevron direction={more ? "up" : "down"} />
         </button>
         {more && (
-          <div className="more-body">
-            <Field
+          <>
+            <Row
               id="field-odometer"
               label="Odometer"
               value={form.odometer}
@@ -754,34 +761,32 @@ export function SessionForm({
                 setForm((current) => ({ ...current, odometer: value }));
               }}
             />
-            <div className="grid-2">
-              <Field
-                id="field-batteryBefore"
-                label="Battery before"
-                value={form.batteryBefore}
-                suffix="%"
-                placeholder="Optional"
-                error={errors.batteryBefore}
-                onChange={(value) => {
-                  setDirty(true);
-                  setForm((current) => ({ ...current, batteryBefore: value }));
-                }}
-              />
-              <Field
-                id="field-batteryAfter"
-                label="Battery after"
-                value={form.batteryAfter}
-                suffix="%"
-                placeholder="Optional"
-                error={errors.batteryAfter}
-                onChange={(value) => {
-                  setDirty(true);
-                  setForm((current) => ({ ...current, batteryAfter: value }));
-                }}
-              />
-            </div>
+            <Row
+              id="field-batteryBefore"
+              label="Battery before"
+              value={form.batteryBefore}
+              suffix="%"
+              placeholder="Optional"
+              error={errors.batteryBefore}
+              onChange={(value) => {
+                setDirty(true);
+                setForm((current) => ({ ...current, batteryBefore: value }));
+              }}
+            />
+            <Row
+              id="field-batteryAfter"
+              label="Battery after"
+              value={form.batteryAfter}
+              suffix="%"
+              placeholder="Optional"
+              error={errors.batteryAfter}
+              onChange={(value) => {
+                setDirty(true);
+                setForm((current) => ({ ...current, batteryAfter: value }));
+              }}
+            />
             {soft && <p className="soft">{soft}</p>}
-          </div>
+          </>
         )}
       </div>
 
@@ -799,7 +804,7 @@ export function SessionForm({
   );
 }
 
-function Field({
+function Row({
   id,
   label,
   value,
@@ -811,7 +816,7 @@ function Field({
   error,
   type = "text",
   inputMode = "decimal",
-  labelAside,
+  footer,
 }: {
   id: string;
   label: string;
@@ -824,49 +829,36 @@ function Field({
   error?: string;
   type?: string;
   inputMode?: "decimal" | "text";
-  labelAside?: ReactNode;
+  footer?: ReactNode;
 }) {
-  const control = (
-    <span className={error ? "control bad" : "control"}>
-      {prefix && <span className="affix">{prefix}</span>}
-      <input
-        id={id}
-        type={type}
-        inputMode={type === "text" ? inputMode : undefined}
-        autoComplete="off"
-        autoCorrect="off"
-        spellCheck={false}
-        placeholder={placeholder}
-        value={value}
-        step={type === "time" ? 60 : undefined}
-        onChange={(event) => onChange(event.target.value)}
-        onBlur={onBlur}
-      />
-      {suffix && <span className="affix">{suffix}</span>}
-    </span>
-  );
-  const message = error ? (
-    <span className="field-error" role="alert">
-      {error}
-    </span>
-  ) : null;
-  if (labelAside) {
-    return (
-      <div className="field">
-        <span className="field-label">
-          <label htmlFor={id}>{label}</label>
-          {labelAside}
-        </span>
-        {control}
-        {message}
-      </div>
-    );
-  }
   return (
-    <label className="field" htmlFor={id}>
-      <span className="field-label">{label}</span>
-      {control}
-      {message}
-    </label>
+    <div className={error ? "inset-row bad" : "inset-row"}>
+      <label className="row-label" htmlFor={id}>
+        {label}
+      </label>
+      <span className="row-control">
+        {prefix && <span className="affix">{prefix}</span>}
+        <input
+          id={id}
+          type={type}
+          inputMode={type === "text" ? inputMode : undefined}
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder={placeholder}
+          value={value}
+          step={type === "time" ? 60 : undefined}
+          onChange={(event) => onChange(event.target.value)}
+          onBlur={onBlur}
+        />
+        {suffix && <span className="affix">{suffix}</span>}
+      </span>
+      {error ? (
+        <span className="field-error" role="alert">
+          {error}
+        </span>
+      ) : null}
+      {footer}
+    </div>
   );
 }

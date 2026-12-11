@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { currencySymbol, parseNum, roundMoney, trimNumber } from "../format";
 import { CURRENCIES, type Settings, type Vehicle } from "../types";
-import { IconBack } from "./Icons";
+import { IconBack, IconChevronRight } from "./Icons";
 
 export function SettingsScreen({
   settings,
@@ -71,26 +71,17 @@ export function SettingsScreen({
   }
 
   return (
-    <div className="page">
+    <div className="page page-settings">
       <header className="settings-head">
         <button type="button" className="back" onClick={onClose}>
           <IconBack />
           Back
         </button>
         <h1>Settings</h1>
-        <span className="icon-spacer" />
       </header>
 
-      <section className="card settings-card">
-        <h2>Cars</h2>
-        <button type="button" className="btn btn-primary add-car" onClick={addCar}>
-          Add a car
-        </button>
-        <p className="help">
-          {several
-            ? "Each car keeps its own pack size. Home and Insights split them."
-            : "Add a second car to compare them on Home and Insights. Pack size estimates how much of a charge reached the battery. A Model Y is often around 60 kWh."}
-        </p>
+      <h2 className="section-header">Cars</h2>
+      <section className="card group">
         {settings.vehicles.map((vehicle) => (
           <VehicleEditor
             key={vehicle.id}
@@ -103,36 +94,44 @@ export function SettingsScreen({
             onRemove={() => onRemoveVehicle(vehicle.id)}
           />
         ))}
+        <button type="button" className="add-car" onClick={addCar}>
+          + Add a car
+        </button>
       </section>
+      <p className="section-foot">{several ? "Each car keeps its own pack size." : "Add a second car to compare them."}</p>
 
-      <section className="card settings-card">
-        <label className="setting-row">
-          <span>Default currency</span>
-          <select
-            aria-label="Default currency"
-            value={settings.currency}
-            onChange={(event) => onChange({ currency: event.target.value })}
-          >
-            {CURRENCIES.map((code) => (
-              <option key={code} value={code}>
-                {code}
-              </option>
-            ))}
-          </select>
+      <h2 className="section-header">Preferences</h2>
+      <section className="card group">
+        <label className="inset-row">
+          <span className="row-label">Default currency</span>
+          <span className="select-wrap">
+            <select
+              aria-label="Default currency"
+              value={settings.currency}
+              onChange={(event) => onChange({ currency: event.target.value })}
+            >
+              {CURRENCIES.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+            <span className="select-chevron" aria-hidden="true">
+              <IconChevronRight />
+            </span>
+          </span>
         </label>
       </section>
 
-      <section className="card settings-card">
-        <h2>Previous petrol car</h2>
-        <p className="help">What you spent on petrol in a typical month. Leave blank to skip the comparison.</p>
-        <label className="field">
-          <span className="field-label">Monthly petrol spend</span>
-          <span className="control">
+      <h2 className="section-header">Petrol comparison</h2>
+      <section className="card group">
+        <label className="inset-row">
+          <span className="row-label">Monthly petrol</span>
+          <span className="row-control">
             <span className="affix">{currencySymbol(settings.currency)}</span>
             <input
               aria-label="Monthly petrol spend"
               inputMode="decimal"
-              placeholder="Leave blank"
               value={petrolText}
               onChange={(event) => setPetrolText(event.target.value)}
               onBlur={() => commitPetrol(petrolText)}
@@ -141,28 +140,25 @@ export function SettingsScreen({
         </label>
       </section>
 
-      <section className="card settings-card">
-        <h2>On this phone</h2>
-        <p className="help">
-          {sessionCount === 0 ? "No sessions saved yet." : `${sessionCount} ${sessionCount === 1 ? "session" : "sessions"} saved on this phone.`}
-        </p>
-        <div className="stack tight">
-          <button type="button" className="btn btn-secondary" onClick={onExport} disabled={sessionCount === 0}>
-            Export CSV
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => fileRef.current?.click()}>
-            Import CSV
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={onSample}>
-            Load sample data
-          </button>
-          <button type="button" className="btn btn-danger-text" onClick={onClear} disabled={sessionCount === 0}>
-            Clear sessions
-          </button>
-        </div>
+      <h2 className="section-header">Data</h2>
+      <section className="card group">
+        <button type="button" className="action-row" onClick={onExport} disabled={sessionCount === 0}>
+          Export CSV
+        </button>
+        <button type="button" className="action-row" onClick={() => fileRef.current?.click()}>
+          Import CSV
+        </button>
+        <button type="button" className="action-row" onClick={onSample}>
+          Load sample data
+        </button>
+        <button type="button" className="action-row danger" onClick={onClear} disabled={sessionCount === 0}>
+          Clear sessions
+        </button>
         <input
           ref={fileRef}
-          className="file-input"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
           type="file"
           accept=".csv,text/csv"
           onChange={(event) => {
@@ -171,10 +167,12 @@ export function SettingsScreen({
             if (file) onImport(file);
           }}
         />
-        <p className="help foot">Import replaces the sessions on this phone. To keep a backup, export first.</p>
       </section>
-
-      <p className="hint">On iPhone, open Share and tap Add to Home Screen.</p>
+      <p className="section-foot">
+        {sessionCount === 0
+          ? "Nothing saved on this phone yet."
+          : `${sessionCount} ${sessionCount === 1 ? "session" : "sessions"} on this phone. Import replaces them.`}
+      </p>
     </div>
   );
 }
@@ -236,40 +234,38 @@ function VehicleEditor({
 
   return (
     <div className="car-block">
-      <label className="field" htmlFor={`car-name-${vehicle.id}`}>
-        <span className="field-label">Name</span>
-        <span className="control">
-          <input
-            id={`car-name-${vehicle.id}`}
-            aria-label={several ? `Name for ${vehicle.name}` : "Car name"}
-            value={name}
-            maxLength={40}
-            placeholder="Model Y"
-            onChange={(event) => setName(event.target.value)}
-            onBlur={commitName}
-          />
-        </span>
-      </label>
-      <div className="stepper">
-        <button type="button" onClick={() => step(-1)} aria-label={downLabel}>
-          −
-        </button>
+      <div className="car-line">
         <input
-          aria-label={packLabel}
-          inputMode="decimal"
-          value={pack}
-          onChange={(event) => setPack(event.target.value)}
-          onBlur={() => commitPack(pack)}
+          id={`car-name-${vehicle.id}`}
+          className="car-name"
+          aria-label={several ? `Name for ${vehicle.name}` : "Car name"}
+          value={name}
+          maxLength={40}
+          placeholder="Model Y"
+          onChange={(event) => setName(event.target.value)}
+          onBlur={commitName}
         />
-        <span className="stepper-unit">kWh</span>
-        <button type="button" onClick={() => step(1)} aria-label={upLabel}>
-          +
-        </button>
+        <div className="stepper">
+          <button type="button" onClick={() => step(-1)} aria-label={downLabel}>
+            −
+          </button>
+          <input
+            aria-label={packLabel}
+            inputMode="decimal"
+            value={pack}
+            onChange={(event) => setPack(event.target.value)}
+            onBlur={() => commitPack(pack)}
+          />
+          <span className="stepper-unit">kWh</span>
+          <button type="button" onClick={() => step(1)} aria-label={upLabel}>
+            +
+          </button>
+        </div>
       </div>
       {several && (
         <div className="car-actions">
-          <button type="button" className={primary ? "on" : undefined} aria-pressed={primary} onClick={onPrimary}>
-            Primary
+          <button type="button" className={primary ? "is-primary" : undefined} aria-pressed={primary} onClick={onPrimary}>
+            {primary ? "✓ Primary" : "Set as primary"}
           </button>
           <button type="button" className="danger" onClick={onRemove}>
             Remove
