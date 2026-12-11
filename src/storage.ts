@@ -1,6 +1,19 @@
-import { CURRENCIES, DEFAULT_SETTINGS, PROVIDER_IDS, type Database, type ProviderId, type Session, type Settings } from "./types";
+import {
+  CURRENCIES,
+  DEFAULT_SETTINGS,
+  LEGACY_VEHICLE_ID,
+  PROVIDER_IDS,
+  type ChargeType,
+  type Database,
+  type ProviderId,
+  type Session,
+  type Settings,
+  type Vehicle,
+} from "./types";
 
 const KEY = "charge-log.v1";
+const PACK_MIN = 20;
+const PACK_MAX = 150;
 
 let memory: Database | null = null;
 let persistent = true;
@@ -23,11 +36,80 @@ export function isPersistent(): boolean {
 }
 
 function empty(): Database {
-  return { sessions: [], settings: { ...DEFAULT_SETTINGS } };
+  return { sessions: [], settings: { ...DEFAULT_SETTINGS, vehicles: [{ ...DEFAULT_SETTINGS.vehicles[0] }] } };
 }
 
 function isProvider(value: string): value is ProviderId {
   return (PROVIDER_IDS as readonly string[]).includes(value);
+}
+
+function finite(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function packSize(value: unknown, fallback: number): number {
+  const number = finite(value);
+  if (number == null || number < PACK_MIN || number > PACK_MAX) return fallback;
+  return Math.round(number * 10) / 10;
+}
+
+function normalizeVehicle(value: unknown, fallbackPack: number): Vehicle | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Partial<Vehicle>;
+  if (typeof row.id !== "string" || !row.id.trim()) return null;
+  const name = typeof row.name === "string" ? row.name.trim().slice(0, 40) : "";
+  return {
+    id: row.id.trim(),
+    name: name || "Car",
+    batteryKwh: packSize(row.batteryKwh, fallbackPack),
+  };
+}
+
+export function normalizeSettings(value: unknown): Settings {
+  const row = value && typeof value === "object" ? (value as Partial<Settings>) : {};
+  const battery = packSize(row.batteryKwh, DEFAULT_SETTINGS.batteryKwh);
+  const currency =
+    typeof row.currency === "string" && (CURRENCIES as readonly string[]).includes(row.currency)
+      ? row.currency
+      : DEFAULT_SETTINGS.currency;
+  const petrol = typeof row.petrolMonthly === "number" && row.petrolMonthly > 0 ? row.petrolMonthly : null;
+  const seen = new Set<string>();
+  const vehicles: Vehicle[] = [];
+  if (Array.isArray(row.vehicles)) {
+    for (const item of row.vehicles) {
+      const vehicle = normalizeVehicle(item, battery);
+      if (!vehicle || seen.has(vehicle.id)) continue;
+      seen.add(vehicle.id);
+      vehicles.push(vehicle);
+    }
+  }
+  if (vehicles.length === 0) {
+    vehicles.push({ id: LEGACY_VEHICLE_ID, name: "Car", batteryKwh: battery });
+  }
+  const primaryVehicleId = vehicles.some((vehicle) => vehicle.id === row.primaryVehicleId)
+    ? (row.primaryVehicleId as string)
+    : vehicles[0].id;
+  const legacyVehicleId = vehicles.some((vehicle) => vehicle.id === row.legacyVehicleId)
+    ? (row.legacyVehicleId as string)
+    : vehicles[0].id;
+  const lastVehicleId =
+    typeof row.lastVehicleId === "string" && vehicles.some((vehicle) => vehicle.id === row.lastVehicleId)
+      ? row.lastVehicleId
+      : null;
+  const primary = vehicles.find((vehicle) => vehicle.id === primaryVehicleId) ?? vehicles[0];
+  return {
+    batteryKwh: primary.batteryKwh,
+    currency,
+    petrolMonthly: petrol,
+    vehicles,
+    primaryVehicleId,
+    legacyVehicleId,
+    lastVehicleId,
+  };
+}
+
+function chargeType(value: unknown): ChargeType | null {
+  return value === "ac" || value === "dc" ? value : null;
 }
 
 function normalizeSession(value: unknown): Session | null {
@@ -36,35 +118,42 @@ function normalizeSession(value: unknown): Session | null {
   if (typeof row.id !== "string" || !row.id) return null;
   if (typeof row.provider !== "string" || !isProvider(row.provider)) return null;
   if (typeof row.startedAt !== "string" || Number.isNaN(new Date(row.startedAt).getTime())) return null;
-  if (typeof row.kwh !== "number" || !Number.isFinite(row.kwh)) return null;
-  if (typeof row.cost !== "number" || !Number.isFinite(row.cost)) return null;
+  const cost = finite(row.cost);
+  if (cost == null || cost < 0) return null;
+  let kwh: number | null = null;
+  if (row.kwh != null) {
+    const parsed = finite(row.kwh);
+    if (parsed == null || parsed < 0) return null;
+    kwh = parsed;
+  }
+  const myr = finite(row.costMyr);
   return {
     id: row.id,
     provider: row.provider,
     location: typeof row.location === "string" ? row.location : "",
     startedAt: row.startedAt,
-    kwh: row.kwh,
-    cost: row.cost,
-    rate: typeof row.rate === "number" && Number.isFinite(row.rate) ? row.rate : null,
-    durationMin: typeof row.durationMin === "number" && Number.isFinite(row.durationMin) ? row.durationMin : null,
-    odometerKm: typeof row.odometerKm === "number" && Number.isFinite(row.odometerKm) ? row.odometerKm : null,
-    batteryBefore: typeof row.batteryBefore === "number" && Number.isFinite(row.batteryBefore) ? row.batteryBefore : null,
-    batteryAfter: typeof row.batteryAfter === "number" && Number.isFinite(row.batteryAfter) ? row.batteryAfter : null,
+    kwh,
+    cost,
+    rate: finite(row.rate),
+    durationMin: finite(row.durationMin),
+    odometerKm: finite(row.odometerKm),
+    batteryBefore: finite(row.batteryBefore),
+    batteryAfter: finite(row.batteryAfter),
+    vehicleId: typeof row.vehicleId === "string" && row.vehicleId ? row.vehicleId : null,
+    chargeType: chargeType(row.chargeType),
+    costMyr: myr != null && myr > 0 ? Math.round(myr * 100) / 100 : null,
     createdAt: typeof row.createdAt === "string" ? row.createdAt : row.startedAt,
     updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : row.startedAt,
   };
 }
 
-function normalizeSettings(value: unknown): Settings {
-  const row = value && typeof value === "object" ? (value as Partial<Settings>) : {};
-  const battery =
-    typeof row.batteryKwh === "number" && row.batteryKwh >= 20 && row.batteryKwh <= 150 ? row.batteryKwh : DEFAULT_SETTINGS.batteryKwh;
-  const currency =
-    typeof row.currency === "string" && (CURRENCIES as readonly string[]).includes(row.currency)
-      ? row.currency
-      : DEFAULT_SETTINGS.currency;
-  const petrol = typeof row.petrolMonthly === "number" && row.petrolMonthly > 0 ? row.petrolMonthly : null;
-  return { batteryKwh: battery, currency, petrolMonthly: petrol };
+export function databaseFromUnknown(value: unknown): Database {
+  if (!value || typeof value !== "object") return empty();
+  const parsed = value as Partial<Database>;
+  const sessions = Array.isArray(parsed.sessions)
+    ? parsed.sessions.map(normalizeSession).filter((session): session is Session => session !== null)
+    : [];
+  return { sessions, settings: normalizeSettings(parsed.settings) };
 }
 
 export function loadDatabase(): Database {
@@ -72,11 +161,7 @@ export function loadDatabase(): Database {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return empty();
-    const parsed = JSON.parse(raw) as Partial<Database>;
-    const sessions = Array.isArray(parsed.sessions)
-      ? parsed.sessions.map(normalizeSession).filter((session): session is Session => session !== null)
-      : [];
-    return { sessions, settings: normalizeSettings(parsed.settings) };
+    return databaseFromUnknown(JSON.parse(raw) as unknown);
   } catch {
     persistent = false;
     return memory ?? empty();

@@ -1,5 +1,5 @@
 import { parseNum, roundMoney } from "./format";
-import { providerById, PROVIDERS, type ProviderId, type Session } from "./types";
+import { providerById, PROVIDERS, type ChargeType, type ProviderId, type Session, type Vehicle } from "./types";
 
 const HEADER = [
   "id",
@@ -13,6 +13,9 @@ const HEADER = [
   "odometer_km",
   "battery_before_pct",
   "battery_after_pct",
+  "vehicle",
+  "charge_type",
+  "cost_myr",
 ];
 
 function cell(value: string): string {
@@ -21,7 +24,12 @@ function cell(value: string): string {
   return safe;
 }
 
-export function toCsv(sessions: Session[]): string {
+function vehicleName(session: Session, vehicles: Vehicle[]): string {
+  if (!session.vehicleId) return "";
+  return vehicles.find((vehicle) => vehicle.id === session.vehicleId)?.name ?? "";
+}
+
+export function toCsv(sessions: Session[], vehicles: Vehicle[] = []): string {
   const lines = [HEADER.join(",")];
   const sorted = [...sessions].sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id));
   for (const session of sorted) {
@@ -31,13 +39,16 @@ export function toCsv(sessions: Session[]): string {
         cell(providerById(session.provider).name),
         cell(session.location),
         cell(session.startedAt),
-        String(session.kwh),
+        session.kwh == null ? "" : String(session.kwh),
         session.cost.toFixed(2),
         session.rate ?? "",
         session.durationMin ?? "",
         session.odometerKm ?? "",
         session.batteryBefore ?? "",
         session.batteryAfter ?? "",
+        cell(vehicleName(session, vehicles)),
+        session.chargeType ? session.chargeType.toUpperCase() : "",
+        session.costMyr != null ? session.costMyr.toFixed(2) : "",
       ].join(","),
     );
   }
@@ -118,9 +129,32 @@ function optionalNumber(raw: string): number | null {
   return parseNum(raw);
 }
 
-export function sessionsFromCsv(text: string): Session[] {
+function parseChargeType(raw: string): ChargeType | null {
+  const value = raw.trim().toLowerCase();
+  if (value === "ac" || value === "a/c") return "ac";
+  if (value === "dc" || value === "d/c") return "dc";
+  return null;
+}
+
+function vehicleIdFor(name: string, existing: Vehicle[], created: Vehicle[]): string | null {
+  const trimmed = name.trim().slice(0, 40);
+  if (!trimmed) return null;
+  const found = [...existing, ...created].find((vehicle) => vehicle.name.toLowerCase() === trimmed.toLowerCase());
+  if (found) return found.id;
+  const vehicle: Vehicle = { id: crypto.randomUUID(), name: trimmed, batteryKwh: 60 };
+  created.push(vehicle);
+  return vehicle.id;
+}
+
+export interface CsvImport {
+  sessions: Session[];
+  vehicles: Vehicle[];
+}
+
+/** Read sessions. Cars named in a vehicle column are appended when they are new. */
+export function importCsv(text: string, existing: Vehicle[] = []): CsvImport {
   const table = parseCsv(text);
-  if (table.length < 2) return [];
+  if (table.length < 2) return { sessions: [], vehicles: existing };
   const header = table[0].map((item) => item.trim().toLowerCase().replace(/\s+/g, "_"));
   const providerCol = column(header, ["provider", "network", "charger"]);
   const locationCol = column(header, ["location", "site", "place"]);
@@ -134,15 +168,22 @@ export function sessionsFromCsv(text: string): Session[] {
   const odoCol = column(header, ["odometer_km", "odometer", "odo", "odo_km"]);
   const beforeCol = column(header, ["battery_before_pct", "battery_before", "soc_before"]);
   const afterCol = column(header, ["battery_after_pct", "battery_after", "soc_after"]);
+  const vehicleCol = column(header, ["vehicle", "car", "vehicle_name"]);
+  const typeCol = column(header, ["charge_type", "charger_type", "ac_dc", "type"]);
+  const myrCol = column(header, ["cost_myr", "myr", "amount_myr"]);
   const now = new Date().toISOString();
+  const created: Vehicle[] = [];
   const sessions: Session[] = [];
 
   for (const cells of table.slice(1)) {
     const provider = parseProviderName(read(cells, providerCol));
-    const kwh = parseNum(read(cells, kwhCol));
+    const kwhRaw = read(cells, kwhCol);
+    const kwh = kwhRaw ? parseNum(kwhRaw) : null;
     const cost = parseNum(read(cells, costCol));
     const startedAt = normalizeWhen(read(cells, startedCol), read(cells, dateCol), read(cells, timeCol));
-    if (!provider || kwh == null || kwh < 0 || cost == null || cost < 0 || !startedAt) continue;
+    if (!provider || cost == null || cost < 0 || !startedAt) continue;
+    if (kwhRaw && (kwh == null || kwh < 0)) continue;
+    const myr = optionalNumber(read(cells, myrCol));
     sessions.push({
       id: crypto.randomUUID(),
       provider,
@@ -155,11 +196,18 @@ export function sessionsFromCsv(text: string): Session[] {
       odometerKm: optionalNumber(read(cells, odoCol)),
       batteryBefore: optionalNumber(read(cells, beforeCol)),
       batteryAfter: optionalNumber(read(cells, afterCol)),
+      vehicleId: vehicleCol < 0 ? null : vehicleIdFor(read(cells, vehicleCol), existing, created),
+      chargeType: parseChargeType(read(cells, typeCol)),
+      costMyr: myr != null && myr > 0 ? roundMoney(myr) : null,
       createdAt: now,
       updatedAt: now,
     });
   }
-  return sessions;
+  return { sessions, vehicles: [...existing, ...created] };
+}
+
+export function sessionsFromCsv(text: string): Session[] {
+  return importCsv(text).sessions;
 }
 
 export function knownProviderNames(): string[] {

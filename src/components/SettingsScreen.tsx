@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { currencySymbol, parseNum, roundMoney, trimNumber } from "../format";
-import { CURRENCIES, type Settings } from "../types";
+import { CURRENCIES, type Settings, type Vehicle } from "../types";
 import { IconBack } from "./Icons";
 
 export function SettingsScreen({
   settings,
   sessionCount,
   onChange,
+  onRemoveVehicle,
   onClose,
   onExport,
   onImport,
@@ -16,6 +17,7 @@ export function SettingsScreen({
   settings: Settings;
   sessionCount: number;
   onChange: (patch: Partial<Settings>) => void;
+  onRemoveVehicle: (id: string) => void;
   onClose: () => void;
   onExport: () => void;
   onImport: (file: File) => void;
@@ -23,30 +25,20 @@ export function SettingsScreen({
   onClear: () => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [batteryText, setBatteryText] = useState(trimNumber(settings.batteryKwh, 1));
+  const focusId = useRef<string | null>(null);
   const [petrolText, setPetrolText] = useState(settings.petrolMonthly != null ? settings.petrolMonthly.toFixed(2) : "");
-
-  useEffect(() => {
-    setBatteryText(trimNumber(settings.batteryKwh, 1));
-  }, [settings.batteryKwh]);
+  const several = settings.vehicles.length >= 2;
 
   useEffect(() => {
     setPetrolText(settings.petrolMonthly != null ? settings.petrolMonthly.toFixed(2) : "");
   }, [settings.petrolMonthly]);
 
-  function commitBattery(raw: string) {
-    const value = parseNum(raw);
-    if (value == null || value < 20 || value > 150) {
-      setBatteryText(trimNumber(settings.batteryKwh, 1));
-      return;
-    }
-    onChange({ batteryKwh: Math.round(value * 10) / 10 });
-  }
-
-  function stepBattery(delta: number) {
-    const next = Math.min(150, Math.max(20, Math.round((settings.batteryKwh + delta) * 10) / 10));
-    onChange({ batteryKwh: next });
-  }
+  useEffect(() => {
+    if (!focusId.current) return;
+    const node = document.getElementById(`car-name-${focusId.current}`);
+    focusId.current = null;
+    node?.focus();
+  }, [settings.vehicles]);
 
   function commitPetrol(raw: string) {
     if (!raw.trim()) {
@@ -61,6 +53,23 @@ export function SettingsScreen({
     onChange({ petrolMonthly: value === 0 ? null : roundMoney(value) });
   }
 
+  function updateVehicle(id: string, patch: Partial<Vehicle>) {
+    onChange({
+      vehicles: settings.vehicles.map((vehicle) => (vehicle.id === id ? { ...vehicle, ...patch } : vehicle)),
+    });
+  }
+
+  function addCar() {
+    const id = crypto.randomUUID();
+    focusId.current = id;
+    const vehicle: Vehicle = {
+      id,
+      name: `Car ${settings.vehicles.length + 1}`,
+      batteryKwh: settings.batteryKwh,
+    };
+    onChange({ vehicles: [...settings.vehicles, vehicle] });
+  }
+
   return (
     <div className="page">
       <header className="settings-head">
@@ -73,29 +82,32 @@ export function SettingsScreen({
       </header>
 
       <section className="card settings-card">
-        <h2>Battery</h2>
-        <p className="help">Used to estimate how much of a charge reached the pack. A Model Y is often around 60 kWh.</p>
-        <div className="stepper">
-          <button type="button" onClick={() => stepBattery(-1)} aria-label="Decrease battery capacity">
-            −
-          </button>
-          <input
-            aria-label="Battery capacity in kilowatt hours"
-            inputMode="decimal"
-            value={batteryText}
-            onChange={(event) => setBatteryText(event.target.value)}
-            onBlur={() => commitBattery(batteryText)}
+        <h2>{several ? "Cars" : "Car"}</h2>
+        <p className="help">
+          {several
+            ? "Each car keeps its own pack size. Home and Insights split them once you have two."
+            : "Used to estimate how much of a charge reached the pack. A Model Y is often around 60 kWh."}
+        </p>
+        {settings.vehicles.map((vehicle) => (
+          <VehicleEditor
+            key={vehicle.id}
+            vehicle={vehicle}
+            several={several}
+            primary={vehicle.id === settings.primaryVehicleId}
+            onName={(name) => updateVehicle(vehicle.id, { name })}
+            onPack={(batteryKwh) => updateVehicle(vehicle.id, { batteryKwh })}
+            onPrimary={() => onChange({ primaryVehicleId: vehicle.id })}
+            onRemove={() => onRemoveVehicle(vehicle.id)}
           />
-          <span className="stepper-unit">kWh</span>
-          <button type="button" onClick={() => stepBattery(1)} aria-label="Increase battery capacity">
-            +
-          </button>
-        </div>
+        ))}
+        <button type="button" className="btn btn-secondary add-car" onClick={addCar}>
+          Add a car
+        </button>
       </section>
 
       <section className="card settings-card">
         <h2>Currency</h2>
-        <p className="help">A label only. Amounts stay as you entered them.</p>
+        <p className="help">A label only. Amounts stay as you entered them. Ringgit is converted to SGD when you log it.</p>
         <div className="chips" role="radiogroup" aria-label="Currency">
           {CURRENCIES.map((currency) => {
             const selected = settings.currency === currency;
@@ -119,10 +131,11 @@ export function SettingsScreen({
         <h2>Previous petrol car</h2>
         <p className="help">What you spent on petrol in a typical month. Leave blank to skip the comparison.</p>
         <label className="field">
-          <span>Monthly petrol spend</span>
+          <span className="field-label">Monthly petrol spend</span>
           <span className="control">
             <span className="affix">{currencySymbol(settings.currency)}</span>
             <input
+              aria-label="Monthly petrol spend"
               inputMode="decimal"
               placeholder="Leave blank"
               value={petrolText}
@@ -167,6 +180,107 @@ export function SettingsScreen({
       </section>
 
       <p className="hint">On iPhone, open Share and tap Add to Home Screen.</p>
+    </div>
+  );
+}
+
+function VehicleEditor({
+  vehicle,
+  several,
+  primary,
+  onName,
+  onPack,
+  onPrimary,
+  onRemove,
+}: {
+  vehicle: Vehicle;
+  several: boolean;
+  primary: boolean;
+  onName: (name: string) => void;
+  onPack: (batteryKwh: number) => void;
+  onPrimary: () => void;
+  onRemove: () => void;
+}) {
+  const [name, setName] = useState(vehicle.name);
+  const [pack, setPack] = useState(trimNumber(vehicle.batteryKwh, 1));
+
+  useEffect(() => {
+    setName(vehicle.name);
+  }, [vehicle.name]);
+
+  useEffect(() => {
+    setPack(trimNumber(vehicle.batteryKwh, 1));
+  }, [vehicle.batteryKwh]);
+
+  function commitName() {
+    const trimmed = name.trim().slice(0, 40);
+    if (!trimmed) {
+      setName(vehicle.name);
+      return;
+    }
+    if (trimmed !== vehicle.name) onName(trimmed);
+  }
+
+  function commitPack(raw: string) {
+    const value = parseNum(raw);
+    if (value == null || value < 20 || value > 150) {
+      setPack(trimNumber(vehicle.batteryKwh, 1));
+      return;
+    }
+    onPack(Math.round(value * 10) / 10);
+  }
+
+  function step(delta: number) {
+    const next = Math.min(150, Math.max(20, Math.round((vehicle.batteryKwh + delta) * 10) / 10));
+    onPack(next);
+  }
+
+  const packLabel = several ? `Battery capacity for ${vehicle.name}` : "Battery capacity in kilowatt hours";
+  const downLabel = several ? `Decrease battery capacity for ${vehicle.name}` : "Decrease battery capacity";
+  const upLabel = several ? `Increase battery capacity for ${vehicle.name}` : "Increase battery capacity";
+
+  return (
+    <div className="car-block">
+      <label className="field" htmlFor={`car-name-${vehicle.id}`}>
+        <span className="field-label">Name</span>
+        <span className="control">
+          <input
+            id={`car-name-${vehicle.id}`}
+            aria-label={several ? `Name for ${vehicle.name}` : "Car name"}
+            value={name}
+            maxLength={40}
+            placeholder="Model Y"
+            onChange={(event) => setName(event.target.value)}
+            onBlur={commitName}
+          />
+        </span>
+      </label>
+      <div className="stepper">
+        <button type="button" onClick={() => step(-1)} aria-label={downLabel}>
+          −
+        </button>
+        <input
+          aria-label={packLabel}
+          inputMode="decimal"
+          value={pack}
+          onChange={(event) => setPack(event.target.value)}
+          onBlur={() => commitPack(pack)}
+        />
+        <span className="stepper-unit">kWh</span>
+        <button type="button" onClick={() => step(1)} aria-label={upLabel}>
+          +
+        </button>
+      </div>
+      {several && (
+        <div className="car-actions">
+          <button type="button" className={primary ? "on" : undefined} aria-pressed={primary} onClick={onPrimary}>
+            Primary
+          </button>
+          <button type="button" className="danger" onClick={onRemove}>
+            Remove
+          </button>
+        </div>
+      )}
     </div>
   );
 }

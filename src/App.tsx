@@ -5,12 +5,13 @@ import { InsightsScreen } from "./components/InsightsScreen";
 import { SessionForm } from "./components/SessionForm";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { TabBar } from "./components/TabBar";
-import { sessionsFromCsv, toCsv } from "./csv";
+import { importCsv as readCsv, toCsv } from "./csv";
 import { formatMoney } from "./format";
 import { sampleSessions } from "./sample";
-import { isPersistent, loadDatabase, saveDatabase } from "./storage";
-import { buildHome, buildInsights, missingHint } from "./stats";
+import { isPersistent, loadDatabase, normalizeSettings, saveDatabase } from "./storage";
+import { buildInsights, missingHint } from "./stats";
 import { providerById, type Database, type Session, type Settings } from "./types";
+import { defaultVehicleId, resolveVehicleId } from "./vehicles";
 
 type Screen =
   | { name: "home" }
@@ -78,7 +79,8 @@ export default function App() {
     const sessions = exists
       ? database.sessions.map((item) => (item.id === session.id ? session : item))
       : [...database.sessions, session];
-    persist({ ...database, sessions });
+    const settings = session.vehicleId ? { ...database.settings, lastVehicleId: session.vehicleId } : database.settings;
+    persist({ ...database, sessions, settings });
     setScreen({ name: "home" });
     show("Saved");
   }
@@ -120,7 +122,7 @@ export default function App() {
   }
 
   function exportCsv() {
-    const blob = new Blob([toCsv(database.sessions)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([toCsv(database.sessions, database.settings.vehicles)], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -134,13 +136,15 @@ export default function App() {
   async function importCsv(file: File) {
     try {
       const text = await file.text();
-      const sessions = sessionsFromCsv(text);
+      const imported = readCsv(text, database.settings.vehicles);
+      const sessions = imported.sessions;
+      const settings = normalizeSettings({ ...database.settings, vehicles: imported.vehicles });
       if (sessions.length === 0) {
         show("No sessions found in that file");
         return;
       }
       const apply = () => {
-        persist({ ...database, sessions });
+        persist({ sessions, settings });
         show(`Imported ${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`);
       };
       if (database.sessions.length === 0) {
@@ -173,10 +177,38 @@ export default function App() {
   }
 
   function updateSettings(patch: Partial<Settings>) {
-    persist({ ...database, settings: { ...database.settings, ...patch } });
+    const settings = normalizeSettings({ ...database.settings, ...patch });
+    const ids = new Set(settings.vehicles.map((vehicle) => vehicle.id));
+    const fallback = ids.has(settings.primaryVehicleId) ? settings.primaryVehicleId : settings.vehicles[0].id;
+    const sessions = database.sessions.map((session) =>
+      session.vehicleId && !ids.has(session.vehicleId) ? { ...session, vehicleId: fallback } : session,
+    );
+    persist({ sessions, settings });
   }
 
-  const home = buildHome(database.sessions);
+  function removeVehicle(id: string) {
+    const settings = database.settings;
+    const vehicle = settings.vehicles.find((item) => item.id === id);
+    if (!vehicle || settings.vehicles.length < 2) return;
+    const remaining = settings.vehicles.filter((item) => item.id !== id);
+    const primaryVehicleId = settings.primaryVehicleId === id ? remaining[0].id : settings.primaryVehicleId;
+    const legacyVehicleId = settings.legacyVehicleId === id ? primaryVehicleId : settings.legacyVehicleId;
+    const nextPrimary = remaining.find((item) => item.id === primaryVehicleId) ?? remaining[0];
+    const count = database.sessions.filter((session) => resolveVehicleId(session, settings) === id).length;
+    const apply = () => updateSettings({ vehicles: remaining, primaryVehicleId, legacyVehicleId });
+    if (count === 0) {
+      apply();
+      return;
+    }
+    ask({
+      title: `Remove ${vehicle.name}?`,
+      body: `${count} ${count === 1 ? "session moves" : "sessions move"} to ${nextPrimary.name}.`,
+      confirmLabel: "Remove",
+      danger: true,
+      onConfirm: apply,
+    });
+  }
+
   const insights = buildInsights(database.sessions, database.settings);
   const hint = missingHint(database.sessions, database.settings, insights);
   const editing = screen.name === "form" ? database.sessions.find((session) => session.id === screen.id) ?? null : null;
@@ -186,8 +218,8 @@ export default function App() {
     <div className="shell">
       {screen.name === "home" && (
         <HomeScreen
-          model={home}
-          currency={database.settings.currency}
+          sessions={database.sessions}
+          settings={database.settings}
           storageWarning={storageWarning}
           onEdit={(id) => setScreen({ name: "form", id })}
           onAdd={() => setScreen({ name: "form", id: null })}
@@ -203,6 +235,7 @@ export default function App() {
           settings={database.settings}
           sessionCount={database.sessions.length}
           onChange={updateSettings}
+          onRemoveVehicle={removeVehicle}
           onClose={() => setScreen(screen.back === "insights" ? { name: "insights" } : { name: "home" })}
           onExport={exportCsv}
           onImport={(file) => void importCsv(file)}
@@ -215,6 +248,8 @@ export default function App() {
           key={screen.id ?? "new"}
           session={screen.id ? editing : null}
           currency={database.settings.currency}
+          vehicles={database.settings.vehicles}
+          initialVehicleId={defaultVehicleId(database.settings, screen.id ? editing : null)}
           onClose={(dirty) => {
             if (!dirty) {
               setScreen({ name: "home" });

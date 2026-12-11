@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { sampleSessions } from "./sample";
 import { buildHome, buildInsights, missingHint } from "./stats";
-import type { Session } from "./types";
+import { DEFAULT_SETTINGS, type Session, type Settings } from "./types";
+
+function settings(patch: Partial<Settings> = {}): Settings {
+  return { ...DEFAULT_SETTINGS, ...patch, vehicles: patch.vehicles ?? DEFAULT_SETTINGS.vehicles.map((vehicle) => ({ ...vehicle })) };
+}
 
 const now = new Date("2026-12-10T12:00:00+08:00");
 
@@ -14,6 +18,9 @@ function withExtras(patch: Partial<Session> & Pick<Session, "id" | "startedAt" |
     odometerKm: null,
     batteryBefore: null,
     batteryAfter: null,
+    vehicleId: null,
+    chargeType: null,
+    costMyr: null,
     createdAt: patch.startedAt,
     updatedAt: patch.startedAt,
     ...patch,
@@ -45,7 +52,7 @@ describe("sample home", () => {
 
 describe("sample insights", () => {
   const sessions = sampleSessions();
-  const cards = buildInsights(sessions, { batteryKwh: 60, currency: "SGD", petrolMonthly: null }, now);
+  const cards = buildInsights(sessions, settings(), now);
 
   it("shows price and the month change, and hides cards that need more data", () => {
     expect(cards.map((card) => card.id)).toEqual(["price", "change"]);
@@ -64,7 +71,7 @@ describe("sample insights", () => {
     expect(change.body).toContain("The month isn't over");
     expect(change.body).toContain("93.6 kWh");
     expect(change.body).toContain("28.9 kWh");
-    expect(missingHint(sessions, { batteryKwh: 60, currency: "SGD", petrolMonthly: null }, cards)).toBe(
+    expect(missingHint(sessions, settings(), cards)).toBe(
       "Add odometer readings, battery percent, or a petrol figure in Settings for more.",
     );
   });
@@ -77,9 +84,7 @@ describe("conditional insights", () => {
       withExtras({ id: "b", startedAt: "2026-12-05T10:00:00+08:00", kwh: 20, cost: 14 }),
       withExtras({ id: "c", startedAt: "2026-12-08T10:00:00+08:00", kwh: 15, cost: 10, odometerKm: 10300 }),
     ];
-    const card = buildInsights(sessions, { batteryKwh: 60, currency: "SGD", petrolMonthly: null }, now).find(
-      (item) => item.id === "efficiency",
-    );
+    const card = buildInsights(sessions, settings(), now).find((item) => item.id === "efficiency");
     expect(card?.stat).toBe("S$0.07");
     expect(card?.body).toContain("300 km");
     expect(card?.body).toContain("10.0 kWh per 100 km");
@@ -96,9 +101,7 @@ describe("conditional insights", () => {
         batteryAfter: 80,
       }),
     ];
-    const card = buildInsights(sessions, { batteryKwh: 60, currency: "SGD", petrolMonthly: null }, now).find(
-      (item) => item.id === "loss",
-    );
+    const card = buildInsights(sessions, settings(), now).find((item) => item.id === "loss");
     expect(card?.stat).toBe("10% loss");
     expect(card?.body).toContain("40.0 kWh");
     expect(card?.body).toContain("36.0 kWh");
@@ -106,11 +109,95 @@ describe("conditional insights", () => {
   });
 
   it("compares this month with a petrol figure", () => {
-    const card = buildInsights(sampleSessions(), { batteryKwh: 60, currency: "SGD", petrolMonthly: 280 }, now).find(
-      (item) => item.id === "petrol",
-    );
+    const card = buildInsights(sampleSessions(), settings({ petrolMonthly: 280 }), now).find((item) => item.id === "petrol");
     expect(card?.stat).toBe("S$215.82 less");
     expect(card?.body).toContain("S$64.18");
     expect(card?.body).toContain("S$280.00");
+  });
+
+  it("counts dollar-only sessions in spend and leaves rates alone", () => {
+    const sessions = [
+      withExtras({ id: "energy", startedAt: "2026-12-02T10:00:00+08:00", kwh: 10, cost: 6.8, provider: "tesla" }),
+      withExtras({ id: "cash", startedAt: "2026-12-03T10:00:00+08:00", kwh: null, cost: 12.5, provider: "sp" }),
+      withExtras({ id: "last", startedAt: "2026-11-03T10:00:00+08:00", kwh: 5, cost: 3.5, provider: "tesla" }),
+    ];
+    const home = buildHome(sessions, now);
+    expect(home.spend).toBe(19.3);
+    expect(home.kwh).toBeCloseTo(10, 4);
+    expect(home.showEnergy).toBe(true);
+    const priced = buildHome(
+      [withExtras({ id: "cash", startedAt: "2026-12-03T10:00:00+08:00", kwh: null, cost: 12.5 })],
+      now,
+    );
+    expect(priced.showEnergy).toBe(false);
+    expect(priced.kwh).toBe(0);
+    const cards = buildInsights(sessions, settings(), now);
+    const price = cards.find((card) => card.id === "price");
+    expect(price?.stat).toBe("S$0.687/kWh");
+    expect(price?.rows?.map((row) => row.label)).toEqual(["Tesla Supercharger"]);
+    const blob = JSON.stringify(cards);
+    expect(blob).not.toContain("NaN");
+    expect(blob).not.toContain("Infinity");
+  });
+
+  it("compares cars and describes the AC/DC split", () => {
+    const modelY = { id: "y", name: "Model Y", batteryKwh: 60 };
+    const atto = { id: "atto", name: "Atto 3", batteryKwh: 60.5 };
+    const ready = settings({
+      vehicles: [modelY, atto],
+      primaryVehicleId: "y",
+      legacyVehicleId: "y",
+      batteryKwh: 60,
+    });
+    const sessions = [
+      withExtras({
+        id: "before",
+        startedAt: "2026-11-30T10:00:00+08:00",
+        kwh: 10,
+        cost: 7,
+        vehicleId: "y",
+        chargeType: "ac",
+        odometerKm: 1000,
+      }),
+      withExtras({
+        id: "dc",
+        startedAt: "2026-12-02T10:00:00+08:00",
+        kwh: 40,
+        cost: 20,
+        vehicleId: "atto",
+        chargeType: "dc",
+        costMyr: 65,
+        odometerKm: 5000,
+      }),
+      withExtras({
+        id: "blank",
+        startedAt: "2026-12-05T10:00:00+08:00",
+        kwh: null,
+        cost: 4,
+        vehicleId: "y",
+      }),
+      withExtras({
+        id: "ac",
+        startedAt: "2026-12-08T10:00:00+08:00",
+        kwh: 10,
+        cost: 7,
+        vehicleId: "y",
+        chargeType: "ac",
+        odometerKm: 1300,
+      }),
+    ];
+    const cards = buildInsights(sessions, ready, now);
+    const acdc = cards.find((card) => card.id === "acdc");
+    expect(acdc?.stat).toBe("65% fast DC");
+    expect(acdc?.body).toContain("Fast DC was S$20.00 of December's S$31.00");
+    expect(acdc?.body).toContain("AC was S$7.00");
+    expect(acdc?.body).toContain("1 session isn't tagged");
+    const cars = cards.find((card) => card.id === "cars");
+    expect(cars?.stat).toBe("2 cars");
+    expect(cars?.rows?.map((row) => [row.label, row.value, row.note])).toEqual([
+      ["Model Y", "S$11.00", "S$0.700/kWh · S$0.04/km"],
+      ["Atto 3", "S$20.00", "S$0.500/kWh"],
+    ]);
+    expect(JSON.stringify(cards)).not.toMatch(/NaN|Infinity/);
   });
 });

@@ -24,6 +24,9 @@ function session(input: SampleInput): Session {
     odometerKm: null,
     batteryBefore: null,
     batteryAfter: null,
+    vehicleId: null,
+    chargeType: null,
+    costMyr: null,
     createdAt: input.startedAt,
     updatedAt: input.startedAt,
   };

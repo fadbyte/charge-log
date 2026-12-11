@@ -1,16 +1,21 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { currencySymbol, parseNum, roundMoney, singaporeDate, singaporeParts, singaporeTime, trimNumber } from "../format";
+import { fxNote, loadFx, readCachedFx, type FxQuote } from "../fx";
 import { readReceipt } from "../ocr";
 import type { ParsedReceipt } from "../parseReceipt";
-import { PROVIDERS, type ProviderId, type Session } from "../types";
+import { PROVIDERS, type ChargeType, type EntryCurrency, type ProviderId, type Session, type Vehicle } from "../types";
 import { IconBack, IconChevron } from "./Icons";
 
 interface FormState {
   provider: ProviderId | null;
+  vehicleId: string;
+  chargeType: ChargeType | null;
+  money: EntryCurrency;
   date: string;
   time: string;
   kwh: string;
   cost: string;
+  myr: string;
   rate: string;
   duration: string;
   location: string;
@@ -27,13 +32,25 @@ type Note =
 
 type Touchable = "provider" | "date" | "time" | "kwh" | "cost" | "rate" | "duration" | "location";
 
-function blankForm(now: Date): FormState {
+function derivedRate(kwhRaw: string, costRaw: string): string {
+  const kwh = parseNum(kwhRaw);
+  const cost = parseNum(costRaw);
+  if (!kwhRaw.trim() || !costRaw.trim() || kwh == null || kwh <= 0 || cost == null) return "";
+  const rate = cost / kwh;
+  return Number.isFinite(rate) ? rate.toFixed(3) : "";
+}
+
+function blankForm(now: Date, vehicleId: string): FormState {
   return {
     provider: null,
+    vehicleId,
+    chargeType: null,
+    money: "SGD",
     date: singaporeDate(now),
     time: singaporeTime(now),
     kwh: "",
     cost: "",
+    myr: "",
     rate: "",
     duration: "",
     location: "",
@@ -43,20 +60,20 @@ function blankForm(now: Date): FormState {
   };
 }
 
-function formFromSession(session: Session): FormState {
+function formFromSession(session: Session, vehicleId: string): FormState {
   const parts = singaporeParts(session.startedAt);
+  const energy = session.kwh != null && session.kwh > 0 ? session.kwh : null;
   return {
     provider: session.provider,
+    vehicleId,
+    chargeType: session.chargeType,
+    money: session.costMyr != null ? "MYR" : "SGD",
     date: parts.date,
     time: parts.time,
-    kwh: trimNumber(session.kwh, 4),
+    kwh: session.kwh != null ? trimNumber(session.kwh, 4) : "",
     cost: session.cost.toFixed(2),
-    rate:
-      session.rate != null
-        ? trimNumber(session.rate, 3)
-        : session.kwh > 0
-          ? trimNumber(session.cost / session.kwh, 3)
-          : "",
+    myr: session.costMyr != null ? session.costMyr.toFixed(2) : "",
+    rate: session.rate != null ? trimNumber(session.rate, 3) : energy != null ? trimNumber(session.cost / energy, 3) : "",
     duration: session.durationMin != null ? String(session.durationMin) : "",
     location: session.location,
     odometer: session.odometerKm != null ? trimNumber(session.odometerKm, 1) : "",
@@ -79,31 +96,66 @@ function hasSignal(parsed: ParsedReceipt): boolean {
 export function SessionForm({
   session,
   currency,
+  vehicles,
+  initialVehicleId,
   onClose,
   onSave,
   onDelete,
 }: {
   session: Session | null;
   currency: string;
+  vehicles: Vehicle[];
+  initialVehicleId: string;
   onClose: (dirty: boolean) => void;
   onSave: (session: Session) => void;
   onDelete: () => void;
 }) {
-  const [form, setForm] = useState<FormState>(() => (session ? formFromSession(session) : blankForm(new Date())));
+  const [form, setForm] = useState<FormState>(() =>
+    session ? formFromSession(session, initialVehicleId) : blankForm(new Date(), initialVehicleId),
+  );
   const [dirty, setDirty] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [more, setMore] = useState(() => Boolean(session && (session.odometerKm != null || session.batteryBefore != null || session.batteryAfter != null)));
+  const [more, setMore] = useState(() =>
+    Boolean(session && (session.odometerKm != null || session.batteryBefore != null || session.batteryAfter != null)),
+  );
   const [preview, setPreview] = useState<string | null>(null);
   const [hot, setHot] = useState(false);
+  const [fx, setFx] = useState<FxQuote>(() => readCachedFx());
+  const [sgdCustom, setSgdCustom] = useState(session?.costMyr != null);
   const [note, setNote] = useState<Note>({
     tone: "idle",
     text: "Drop it here, or choose from your photos.",
   });
   const rateTouched = useRef(session?.rate != null);
+  const chargeTouched = useRef(false);
+  const sgdTouched = useRef(session?.costMyr != null);
+  const sgdSnapshot = useRef<string | null>(null);
+  const fxRef = useRef(fx);
   const touched = useRef(new Set<Touchable>());
   const runId = useRef(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const takeFileRef = useRef<(file: File) => void>(() => {});
+  fxRef.current = fx;
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadFx().then((quote) => {
+      if (cancelled) return;
+      setFx(quote);
+      setForm((current) => {
+        if (current.money !== "MYR" || sgdTouched.current) return current;
+        const amount = parseNum(current.myr);
+        if (amount == null) return current;
+        const cost = roundMoney(amount * quote.myrToSgd).toFixed(2);
+        const next = { ...current, cost };
+        if (!rateTouched.current) next.rate = derivedRate(current.kwh, cost);
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     function onPaste(event: ClipboardEvent) {
@@ -122,6 +174,11 @@ export function SessionForm({
     };
   }, [preview]);
 
+  function lockSgd(locked: boolean) {
+    sgdTouched.current = locked;
+    setSgdCustom(locked);
+  }
+
   function mark(field: Touchable) {
     touched.current.add(field);
     setDirty(true);
@@ -138,17 +195,90 @@ export function SessionForm({
     setForm((current) => {
       const next = { ...current, [field]: value };
       if (!rateTouched.current) {
-        const kwh = parseNum(field === "kwh" ? value : current.kwh);
-        const cost = parseNum(field === "cost" ? value : current.cost);
         const kwhRaw = field === "kwh" ? value : current.kwh;
         const costRaw = field === "cost" ? value : current.cost;
-        next.rate = kwhRaw.trim() && costRaw.trim() && kwh != null && kwh > 0 && cost != null ? (cost / kwh).toFixed(3) : "";
+        next.rate = derivedRate(kwhRaw, costRaw);
       }
       return next;
     });
   }
 
+  function chooseMoney(nextMoney: EntryCurrency) {
+    setDirty(true);
+    setErrors((current) => {
+      if (!current.cost && !current.myr) return current;
+      const next = { ...current };
+      delete next.cost;
+      delete next.myr;
+      return next;
+    });
+    if (nextMoney === form.money) return;
+    if (nextMoney === "MYR") {
+      sgdSnapshot.current = form.cost;
+      lockSgd(false);
+      const amount = parseNum(form.cost);
+      const cost = amount == null ? "" : roundMoney(amount * fxRef.current.myrToSgd).toFixed(2);
+      setForm((current) => {
+        const next = { ...current, money: "MYR" as const, myr: current.cost, cost };
+        if (!rateTouched.current) next.rate = derivedRate(current.kwh, cost);
+        return next;
+      });
+      return;
+    }
+    const restore = sgdSnapshot.current;
+    sgdSnapshot.current = null;
+    lockSgd(false);
+    const cost = restore ?? form.cost;
+    setForm((current) => {
+      const next = { ...current, money: "SGD" as const, myr: "", cost };
+      if (!rateTouched.current) next.rate = derivedRate(current.kwh, cost);
+      return next;
+    });
+  }
+
+  function editMyr(value: string) {
+    mark("cost");
+    sgdSnapshot.current = null;
+    setForm((current) => {
+      const next = { ...current, myr: value };
+      if (!sgdTouched.current) {
+        const amount = parseNum(value);
+        next.cost = amount == null ? "" : roundMoney(amount * fxRef.current.myrToSgd).toFixed(2);
+      }
+      if (!rateTouched.current) next.rate = derivedRate(current.kwh, next.cost);
+      return next;
+    });
+  }
+
+  function editSgd(value: string) {
+    mark("cost");
+    lockSgd(true);
+    sgdSnapshot.current = null;
+    setForm((current) => {
+      const next = { ...current, cost: value };
+      if (!rateTouched.current) next.rate = derivedRate(current.kwh, value);
+      return next;
+    });
+  }
+
+  function applyLiveRate() {
+    lockSgd(false);
+    setForm((current) => {
+      const amount = parseNum(current.myr);
+      if (amount == null) return current;
+      const cost = roundMoney(amount * fxRef.current.myrToSgd).toFixed(2);
+      const next = { ...current, cost };
+      if (!rateTouched.current) next.rate = derivedRate(current.kwh, cost);
+      return next;
+    });
+  }
+
   function applyParsed(parsed: ParsedReceipt) {
+    if (parsed.cost != null && !touched.current.has("cost") && parsed.currency === "MYR") {
+      sgdTouched.current = false;
+      setSgdCustom(false);
+      sgdSnapshot.current = null;
+    }
     setForm((current) => {
       const next = { ...current };
       const skip = touched.current;
@@ -156,18 +286,25 @@ export function SessionForm({
       if (parsed.date && !skip.has("date")) next.date = parsed.date;
       if (parsed.time && !skip.has("time")) next.time = parsed.time;
       if (parsed.kwh != null && !skip.has("kwh")) next.kwh = trimNumber(parsed.kwh, 4);
-      if (parsed.cost != null && !skip.has("cost")) next.cost = parsed.cost.toFixed(2);
+      if (parsed.cost != null && !skip.has("cost")) {
+        if (parsed.currency === "MYR") {
+          next.money = "MYR";
+          next.myr = parsed.cost.toFixed(2);
+          next.cost = roundMoney(parsed.cost * fxRef.current.myrToSgd).toFixed(2);
+        } else {
+          next.money = "SGD";
+          next.myr = "";
+          next.cost = parsed.cost.toFixed(2);
+        }
+      }
       if (parsed.durationMin != null && !skip.has("duration")) next.duration = String(parsed.durationMin);
       if (parsed.location && !skip.has("location")) next.location = parsed.location;
+      if (parsed.chargeType && !chargeTouched.current) next.chargeType = parsed.chargeType;
       if (!skip.has("rate")) {
-        if (parsed.rate != null) {
+        if (parsed.currency !== "MYR" && parsed.rate != null) {
           next.rate = trimNumber(parsed.rate, 3);
           rateTouched.current = true;
-        } else if (!rateTouched.current) {
-          const kwh = parseNum(next.kwh);
-          const cost = parseNum(next.cost);
-          if (kwh != null && kwh > 0 && cost != null) next.rate = (cost / kwh).toFixed(3);
-        }
+        } else if (!rateTouched.current) next.rate = derivedRate(next.kwh, next.cost);
       }
       return next;
     });
@@ -214,11 +351,18 @@ export function SessionForm({
     if (!current.provider) next.provider = "Choose a provider.";
     if (!current.date) next.date = "Add the date.";
     if (!current.time) next.time = "Add the time.";
-    const kwh = parseNum(current.kwh);
-    if (kwh == null || kwh <= 0) next.kwh = "Add the kWh.";
-    else if (kwh > 300) next.kwh = "That looks too high for one charge.";
+    if (current.kwh.trim()) {
+      const kwh = parseNum(current.kwh);
+      if (kwh == null || kwh < 0) next.kwh = "Use kilowatt hours, or leave it blank.";
+      else if (kwh > 300) next.kwh = "That looks too high for one charge.";
+    }
+    if (current.money === "MYR") {
+      const myr = parseNum(current.myr);
+      if (myr == null || myr < 0) next.myr = "Add the amount in ringgit.";
+      else if (myr > 8000) next.myr = "That looks too high for one charge.";
+    }
     const cost = parseNum(current.cost);
-    if (cost == null || cost < 0) next.cost = "Add the cost.";
+    if (cost == null || cost < 0) next.cost = current.money === "MYR" ? "Add the amount in SGD." : "Add the cost.";
     else if (cost > 2000) next.cost = "That looks too high for one charge.";
     if (current.rate.trim()) {
       const rate = parseNum(current.rate);
@@ -244,7 +388,7 @@ export function SessionForm({
     event.preventDefault();
     const nextErrors = validate(form);
     setErrors(nextErrors);
-    const first = ["provider", "date", "time", "kwh", "cost", "rate", "duration", "odometer", "batteryBefore", "batteryAfter"].find(
+    const first = ["provider", "date", "time", "kwh", "myr", "cost", "rate", "duration", "odometer", "batteryBefore", "batteryAfter"].find(
       (key) => nextErrors[key],
     );
     if (first) {
@@ -252,14 +396,16 @@ export function SessionForm({
       if (first !== "provider") document.getElementById(`field-${first}`)?.focus();
       return;
     }
-    const kwh = parseNum(form.kwh) ?? 0;
+    const kwh = form.kwh.trim() ? parseNum(form.kwh) : null;
     const cost = roundMoney(parseNum(form.cost) ?? 0);
+    const myr = form.money === "MYR" ? parseNum(form.myr) : null;
     const rate = parseNum(form.rate);
     const duration = parseNum(form.duration);
     const odometer = parseNum(form.odometer);
     const batteryBefore = parseNum(form.batteryBefore);
     const batteryAfter = parseNum(form.batteryAfter);
     const now = new Date().toISOString();
+    const vehicleId = vehicles.some((vehicle) => vehicle.id === form.vehicleId) ? form.vehicleId : (vehicles[0]?.id ?? null);
     onSave({
       id: session?.id ?? crypto.randomUUID(),
       provider: form.provider as ProviderId,
@@ -272,6 +418,9 @@ export function SessionForm({
       odometerKm: odometer,
       batteryBefore,
       batteryAfter,
+      vehicleId,
+      chargeType: form.chargeType,
+      costMyr: myr == null ? null : roundMoney(myr),
       createdAt: session?.createdAt ?? now,
       updatedAt: now,
     });
@@ -279,9 +428,23 @@ export function SessionForm({
 
   const before = parseNum(form.batteryBefore);
   const after = parseNum(form.batteryAfter);
-  const soft =
-    before != null && after != null && after < before ? "Battery after is lower than before. You can still save." : null;
+  const soft = before != null && after != null && after < before ? "Battery after is lower than before. You can still save." : null;
   const symbol = currencySymbol(currency);
+  const moneyToggle = (
+    <span className="money-toggle" role="group" aria-label="Cost currency">
+      {(["SGD", "MYR"] as const).map((code) => (
+        <button
+          key={code}
+          type="button"
+          className={form.money === code ? "on" : undefined}
+          aria-pressed={form.money === code}
+          onClick={() => chooseMoney(code)}
+        >
+          {code}
+        </button>
+      ))}
+    </span>
+  );
 
   return (
     <form className="page page-form" onSubmit={submit} noValidate>
@@ -330,6 +493,31 @@ export function SessionForm({
         </span>
       </label>
 
+      {vehicles.length >= 2 && (
+        <div>
+          <p className="group-label">Car</p>
+          <div className="chips" role="group" aria-label="Car">
+            {vehicles.map((vehicle) => {
+              const selected = form.vehicleId === vehicle.id;
+              return (
+                <button
+                  key={vehicle.id}
+                  type="button"
+                  className={selected ? "chip on" : "chip"}
+                  aria-pressed={selected}
+                  onClick={() => {
+                    setDirty(true);
+                    setForm((current) => ({ ...current, vehicleId: vehicle.id }));
+                  }}
+                >
+                  {vehicle.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div id="provider-group">
         <p className="group-label">Provider</p>
         <div className="chips">
@@ -357,6 +545,30 @@ export function SessionForm({
             {errors.provider}
           </p>
         )}
+      </div>
+
+      <div>
+        <p className="group-label">Charger</p>
+        <div className="segment" role="group" aria-label="Charger type">
+          {(["ac", "dc"] as const).map((type) => {
+            const selected = form.chargeType === type;
+            return (
+              <button
+                key={type}
+                type="button"
+                className={selected ? "on" : undefined}
+                aria-pressed={selected}
+                onClick={() => {
+                  chargeTouched.current = true;
+                  setDirty(true);
+                  setForm((current) => ({ ...current, chargeType: current.chargeType === type ? null : type }));
+                }}
+              >
+                {type.toUpperCase()}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="grid-2">
@@ -390,22 +602,74 @@ export function SessionForm({
           label="Energy"
           value={form.kwh}
           suffix="kWh"
+          placeholder="Optional"
           error={errors.kwh}
           onChange={(value) => updateAmounts("kwh", value)}
         />
-        <Field
-          id="field-cost"
-          label="Cost"
-          value={form.cost}
-          prefix={symbol}
-          error={errors.cost}
-          onChange={(value) => updateAmounts("cost", value)}
-          onBlur={() => {
-            const cost = parseNum(form.cost);
-            if (cost != null) setForm((current) => ({ ...current, cost: cost.toFixed(2) }));
-          }}
-        />
+        {form.money === "SGD" ? (
+          <Field
+            id="field-cost"
+            label="Cost"
+            labelAside={moneyToggle}
+            value={form.cost}
+            prefix={symbol}
+            error={errors.cost}
+            onChange={(value) => updateAmounts("cost", value)}
+            onBlur={() => {
+              const cost = parseNum(form.cost);
+              if (cost != null) setForm((current) => ({ ...current, cost: cost.toFixed(2) }));
+            }}
+          />
+        ) : (
+          <Field
+            id="field-myr"
+            label="Cost"
+            labelAside={moneyToggle}
+            value={form.myr}
+            prefix="RM"
+            error={errors.myr}
+            onChange={editMyr}
+            onBlur={() => {
+              const amount = parseNum(form.myr);
+              if (amount == null) return;
+              setForm((current) => {
+                const myr = amount.toFixed(2);
+                const next = { ...current, myr };
+                if (!sgdTouched.current) {
+                  next.cost = roundMoney(amount * fxRef.current.myrToSgd).toFixed(2);
+                  if (!rateTouched.current) next.rate = derivedRate(current.kwh, next.cost);
+                }
+                return next;
+              });
+            }}
+          />
+        )}
       </div>
+
+      {form.money === "MYR" && (
+        <div className="myr-preview">
+          <Field
+            id="field-cost"
+            label="In SGD"
+            value={form.cost}
+            prefix="S$"
+            error={errors.cost}
+            onChange={editSgd}
+            onBlur={() => {
+              const cost = parseNum(form.cost);
+              if (cost != null) setForm((current) => ({ ...current, cost: cost.toFixed(2) }));
+            }}
+          />
+          <p className="fx-note">
+            <span>{fxNote(fx)}</span>
+            {sgdCustom && (
+              <button type="button" className="linkish" onClick={applyLiveRate}>
+                Use rate
+              </button>
+            )}
+          </p>
+        </div>
+      )}
 
       <div className="grid-2">
         <Field
@@ -522,6 +786,7 @@ function Field({
   error,
   type = "text",
   inputMode = "decimal",
+  labelAside,
 }: {
   id: string;
   label: string;
@@ -534,32 +799,49 @@ function Field({
   error?: string;
   type?: string;
   inputMode?: "decimal" | "text";
+  labelAside?: ReactNode;
 }) {
+  const control = (
+    <span className={error ? "control bad" : "control"}>
+      {prefix && <span className="affix">{prefix}</span>}
+      <input
+        id={id}
+        type={type}
+        inputMode={type === "text" ? inputMode : undefined}
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        placeholder={placeholder}
+        value={value}
+        step={type === "time" ? 60 : undefined}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
+      />
+      {suffix && <span className="affix">{suffix}</span>}
+    </span>
+  );
+  const message = error ? (
+    <span className="field-error" role="alert">
+      {error}
+    </span>
+  ) : null;
+  if (labelAside) {
+    return (
+      <div className="field">
+        <span className="field-label">
+          <label htmlFor={id}>{label}</label>
+          {labelAside}
+        </span>
+        {control}
+        {message}
+      </div>
+    );
+  }
   return (
     <label className="field" htmlFor={id}>
-      <span>{label}</span>
-      <span className={error ? "control bad" : "control"}>
-        {prefix && <span className="affix">{prefix}</span>}
-        <input
-          id={id}
-          type={type}
-          inputMode={type === "text" ? inputMode : undefined}
-          autoComplete="off"
-          autoCorrect="off"
-          spellCheck={false}
-          placeholder={placeholder}
-          value={value}
-          step={type === "time" ? 60 : undefined}
-          onChange={(event) => onChange(event.target.value)}
-          onBlur={onBlur}
-        />
-        {suffix && <span className="affix">{suffix}</span>}
-      </span>
-      {error && (
-        <span className="field-error" role="alert">
-          {error}
-        </span>
-      )}
+      <span className="field-label">{label}</span>
+      {control}
+      {message}
     </label>
   );
 }

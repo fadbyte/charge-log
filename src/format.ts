@@ -122,8 +122,12 @@ export function isKnownCurrency(currency: string): currency is (typeof CURRENCIE
   return (CURRENCIES as readonly string[]).includes(currency);
 }
 
+function finiteAmount(amount: number): number {
+  return Number.isFinite(amount) ? amount : 0;
+}
+
 export function formatMoney(amount: number, currency: string): string {
-  const text = roundMoney(amount).toLocaleString("en-SG", {
+  const text = roundMoney(finiteAmount(amount)).toLocaleString("en-SG", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
@@ -131,7 +135,7 @@ export function formatMoney(amount: number, currency: string): string {
 }
 
 export function formatRate(amount: number, currency: string): string {
-  const text = amount.toLocaleString("en-SG", {
+  const text = finiteAmount(amount).toLocaleString("en-SG", {
     minimumFractionDigits: 3,
     maximumFractionDigits: 3,
   });
@@ -159,7 +163,13 @@ export function formatKm(amount: number): string {
 }
 
 export function chartAmount(amount: number): string {
-  const rounded = roundMoney(amount);
+  const rounded = roundMoney(finiteAmount(amount));
   if (Number.isInteger(rounded)) return rounded.toLocaleString("en-SG");
   return rounded.toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** Energy that can go into a kWh total or a $/kWh average. Blank and zero do not. */
+export function knownEnergy(kwh: number | null): number | null {
+  if (typeof kwh !== "number" || !Number.isFinite(kwh) || kwh <= 0) return null;
+  return kwh;
 }

@@ -107,6 +107,107 @@ describe("parseReceipt", () => {
       cost: null,
       rate: null,
       durationMin: null,
+      currency: null,
+      chargeType: null,
     });
+  });
+
+  it("tags Tesla Supercharger as DC even without a power label", () => {
+    const parsed = parseReceipt(`
+      Tesla Supercharger
+      Orchard
+      1 Dec 2026, 12:00
+      Total S$10.00
+    `);
+    expect(parsed.provider).toBe("tesla");
+    expect(parsed.chargeType).toBe("dc");
+  });
+
+  it("lets an explicit AC label beat the Tesla rule and a fast average", () => {
+    const parsed = parseReceipt(`
+      Tesla Supercharger
+      AC 11kW
+      Energy 40 kWh
+      Duration 30 min
+      Total S$28.00
+    `);
+    expect(parsed.provider).toBe("tesla");
+    expect(parsed.kwh).toBeCloseTo(40, 2);
+    expect(parsed.chargeType).toBe("ac");
+  });
+
+  it("reads SP Mobility's AC 3.7kW label", () => {
+    const parsed = parseReceipt(`
+      SP Mobility
+      AC 3.7kW
+      330A Tampines St 32
+      02 Dec 2026, 2:22 PM
+      Charged 19.9 kWh
+      Total $13.89
+      Duration 5 hr 17 min
+    `);
+    expect(parsed.chargeType).toBe("ac");
+    expect(parsed.kwh).toBeCloseTo(19.9, 2);
+  });
+
+  it("treats a stated charger power as AC or DC", () => {
+    expect(parseReceipt("Charger 7.4kW\nEnergy 10 kWh\nTotal $7").chargeType).toBe("ac");
+    expect(parseReceipt("Charger 22 kW\nEnergy 10 kWh\nTotal $7").chargeType).toBe("ac");
+    expect(parseReceipt("Charger 50kW\nEnergy 30 kWh\nTotal $21").chargeType).toBe("dc");
+    expect(parseReceipt("Charger 120 kW\nEnergy 40 kWh\nTotal $28").chargeType).toBe("dc");
+  });
+
+  it("uses average power only in the gaps the spec allows", () => {
+    const slow = parseReceipt("Energy 10 kWh\nDuration 90 min\nTotal $6.80\nTariff $0.68/kWh");
+    const fast = parseReceipt("Energy 10 kWh\nDuration 20 min\nTotal $7.00\nTariff $0.70/kWh");
+    const middle = parseReceipt("Energy 15 kWh\nDuration 60 min\nTotal $10.50\nTariff $0.70/kWh");
+    const edge = parseReceipt("Energy 22 kWh\nDuration 60 min\nTotal $15");
+    expect(slow.chargeType).toBe("ac");
+    expect(fast.chargeType).toBe("dc");
+    expect(middle.chargeType).toBeNull();
+    expect(edge.chargeType).toBeNull();
+    expect(slow.rate).toBeCloseTo(0.68, 2);
+    expect(fast.rate).toBeCloseTo(0.7, 2);
+  });
+
+  it("does not guess AC or DC from the tariff alone", () => {
+    const parsed = parseReceipt(`
+      SP Mobility
+      Energy 10 kWh
+      Tariff $0.68/kWh
+      Total $6.80
+    `);
+    expect(parsed.provider).toBe("sp");
+    expect(parsed.cost).toBeCloseTo(6.8, 2);
+    expect(parsed.chargeType).toBeNull();
+  });
+
+  it("does not treat kWh as charger power", () => {
+    const parsed = parseReceipt(`
+      Volt
+      Orchard Rd
+      Nov 30, 2026, 6:37 PM
+      16.6946 kWh
+      Total $11.35
+    `);
+    expect(parsed.kwh).toBeCloseTo(16.6946, 4);
+    expect(parsed.chargeType).toBeNull();
+  });
+
+  it("reads a Malaysia receipt in ringgit", () => {
+    const parsed = parseReceipt(`
+      Johor Bahru
+      10 Dec 2026 14:05
+      40.2 kWh
+      Rate RM 1.60/kWh
+      Total RM 65.00
+      Duration 48 min
+    `);
+    expect(parsed.currency).toBe("MYR");
+    expect(parsed.cost).toBeCloseTo(65, 2);
+    expect(parsed.rate).toBeCloseTo(1.6, 2);
+    expect(parsed.kwh).toBeCloseTo(40.2, 2);
+    expect(parsed.durationMin).toBe(48);
+    expect(parsed.chargeType).toBe("dc");
   });
 });
