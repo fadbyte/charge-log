@@ -1,5 +1,7 @@
 import { parseNum, roundMoney } from "./format";
-import { providerById, PROVIDERS, type ChargeType, type ProviderId, type Session, type Vehicle } from "./types";
+import { normalizeSettings } from "./storage";
+import { providerById, PROVIDERS, type ChargeType, type ProviderId, type Session, type Settings, type Vehicle } from "./types";
+import { isUntouchedPlaceholder } from "./vehicles";
 
 const HEADER = [
   "id",
@@ -204,6 +206,35 @@ export function importCsv(text: string, existing: Vehicle[] = []): CsvImport {
     });
   }
   return { sessions, vehicles: [...existing, ...created] };
+}
+
+/**
+ * Import sessions starting from an empty garage or an untouched "Car" placeholder.
+ * Cars named in the file are created. The placeholder is not left behind when
+ * there are no sessions yet. Installs that already have sessions keep their cars.
+ */
+export function applyCsvImport(
+  settings: Settings,
+  text: string,
+  sessionCount: number,
+): { sessions: Session[]; settings: Settings } {
+  const existing = sessionCount === 0 && isUntouchedPlaceholder(settings) ? [] : settings.vehicles;
+  const imported = importCsv(text, existing);
+  const primaryVehicleId = existing.some((vehicle) => vehicle.id === settings.primaryVehicleId)
+    ? settings.primaryVehicleId
+    : (imported.vehicles[0]?.id ?? "");
+  const legacyVehicleId = existing.some((vehicle) => vehicle.id === settings.legacyVehicleId)
+    ? settings.legacyVehicleId
+    : (imported.vehicles[0]?.id ?? "");
+  return {
+    sessions: imported.sessions,
+    settings: normalizeSettings({
+      ...settings,
+      vehicles: imported.vehicles,
+      primaryVehicleId,
+      legacyVehicleId,
+    }),
+  };
 }
 
 export function sessionsFromCsv(text: string): Session[] {

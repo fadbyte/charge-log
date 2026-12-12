@@ -11,9 +11,10 @@ import {
   recentExtraSegments,
 } from "../format";
 import { buildHome } from "../stats";
-import { providerById, type Session, type Settings } from "../types";
-import { hasSeveralCars, listVehicles, resolveVehicle, resolveVehicleId } from "../vehicles";
-import { IconChevronRight, IconGear } from "./Icons";
+import { providerById, type Session, type Settings, type Vehicle } from "../types";
+import { hasRealCar, hasSeveralCars, listVehicles, primaryVehicle, resolveVehicle, resolveVehicleId } from "../vehicles";
+import { CarThumb } from "./CarThumb";
+import { IconCarPlus, IconChevronRight, IconGear } from "./Icons";
 import { SpendChart } from "./SpendChart";
 
 export function HomeScreen({
@@ -24,6 +25,8 @@ export function HomeScreen({
   onAdd,
   onSample,
   onSettings,
+  onSetupCar,
+  onEditCar,
 }: {
   sessions: Session[];
   settings: Settings;
@@ -32,6 +35,8 @@ export function HomeScreen({
   onAdd: () => void;
   onSample: () => void;
   onSettings: () => void;
+  onSetupCar: () => void;
+  onEditCar: (id: string) => void;
 }) {
   const [filter, setFilter] = useState("all");
   const [expanded, setExpanded] = useState(false);
@@ -48,6 +53,9 @@ export function HomeScreen({
   const symbol = currencySymbol(currency);
   const amount = money.slice(symbol.length);
   const showCar = many && active === "all";
+  const noSessions = sessions.length === 0;
+  const primary = primaryVehicle(settings);
+  const stepOne = noSessions && !hasRealCar(settings);
 
   return (
     <div className="page">
@@ -81,17 +89,12 @@ export function HomeScreen({
         </div>
       )}
 
-      {!model.hasAny ? (
-        <div className="empty">
-          <h2>No charges yet</h2>
-          <p>Add a session from a receipt or by hand.</p>
-          <button type="button" className="btn btn-primary" onClick={onAdd}>
-            Add a charge
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={onSample}>
-            Load sample data
-          </button>
-        </div>
+      {noSessions ? (
+        stepOne || !primary ? (
+          <StepOne onSetupCar={onSetupCar} onSample={onSample} />
+        ) : (
+          <StepTwo vehicle={primary} onEdit={() => onEditCar(primary.id)} onAdd={onAdd} onSample={onSample} />
+        )
       ) : (
         <>
           <section className="hero-block" aria-label={model.eyebrow}>
@@ -188,5 +191,68 @@ export function HomeScreen({
         </>
       )}
     </div>
+  );
+}
+
+function StepOne({ onSetupCar, onSample }: { onSetupCar: () => void; onSample: () => void }) {
+  return (
+    <>
+      <section className="onboard">
+        <span className="step-pill">STEP 1 OF 2</span>
+        <span className="onboard-icon">
+          <IconCarPlus />
+        </span>
+        <h2>Add your car</h2>
+        <p className="onboard-sub">Pick your EV brand, model, and photo so your charges are tracked for the right car.</p>
+        <button type="button" className="btn btn-primary" onClick={onSetupCar}>
+          Add your car
+        </button>
+      </section>
+      <div className="sample-wrap">
+        <button type="button" className="sample-link" onClick={onSample}>
+          Load sample data
+        </button>
+      </div>
+    </>
+  );
+}
+
+function StepTwo({
+  vehicle,
+  onEdit,
+  onAdd,
+  onSample,
+}: {
+  vehicle: Vehicle;
+  onEdit: () => void;
+  onAdd: () => void;
+  onSample: () => void;
+}) {
+  return (
+    <>
+      <button type="button" className="ready-car" onClick={onEdit}>
+        <CarThumb photo={vehicle.photoDataUrl} />
+        <span className="car-copy">
+          <span className="car-title">{vehicle.name}</span>
+          <span className="car-sub">Primary car · Ready to log</span>
+        </span>
+        <span className="car-chev" aria-hidden="true">
+          <IconChevronRight />
+        </span>
+      </button>
+      <section className="charges-empty">
+        <span className="step-pill">STEP 2 OF 2</span>
+        <h2>No charges yet</h2>
+        <p className="onboard-sub">Add your first charging session from a receipt or by hand.</p>
+        <button type="button" className="btn btn-primary" onClick={onAdd}>
+          Add a charge
+        </button>
+      </section>
+      <div className="sample-wrap">
+        <button type="button" className="sample-link" onClick={onSample}>
+          Load sample data
+        </button>
+      </div>
+    </>
   );
 }

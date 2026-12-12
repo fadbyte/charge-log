@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Vehicle } from "./types";
-import { primaryAfterRemoval } from "./vehicles";
+import type { Settings, Vehicle } from "./types";
+import { isPlaceholderCar, primaryAfterRemoval, withAddedCar } from "./vehicles";
 
 const cars: Vehicle[] = [
   { id: "a", name: "A", batteryKwh: 60 },
@@ -17,5 +17,53 @@ describe("primary after removal", () => {
 
   it("leaves a different primary in place", () => {
     expect(primaryAfterRemoval(cars, "a", "b")).toBe("b");
+  });
+});
+
+function settings(vehicles: Vehicle[], primary = vehicles[0]?.id ?? ""): Settings {
+  return {
+    batteryKwh: 60,
+    currency: "SGD",
+    petrolMonthly: null,
+    vehicles,
+    primaryVehicleId: primary,
+    legacyVehicleId: primary,
+    lastVehicleId: null,
+  };
+}
+
+const placeholder: Vehicle = { id: "car-default", name: "Car", batteryKwh: 75 };
+const tesla: Vehicle = { id: "y", name: "Tesla Model Y", batteryKwh: 60, brand: "Tesla", model: "Model Y" };
+
+describe("first car", () => {
+  it("promotes the first car added to an empty garage", () => {
+    const next = withAddedCar(settings([]), tesla, 0);
+    expect(next.vehicles).toEqual([tesla]);
+    expect(next.primaryVehicleId).toBe("y");
+    expect(next.legacyVehicleId).toBe("y");
+    expect(next.lastVehicleId).toBe("y");
+    expect(isPlaceholderCar(tesla)).toBe(false);
+  });
+
+  it("replaces an untouched Car placeholder when there are no sessions", () => {
+    const next = withAddedCar(settings([placeholder], placeholder.id), tesla, 0);
+    expect(next.vehicles.map((vehicle) => vehicle.name)).toEqual(["Tesla Model Y"]);
+    expect(next.primaryVehicleId).toBe("y");
+    expect(next.legacyVehicleId).toBe("y");
+    expect(next.vehicles.some((vehicle) => vehicle.name === "Car")).toBe(false);
+  });
+
+  it("keeps the placeholder car when sessions already exist", () => {
+    const next = withAddedCar(settings([placeholder], placeholder.id), tesla, 3);
+    expect(next.vehicles.map((vehicle) => vehicle.name)).toEqual(["Car", "Tesla Model Y"]);
+    expect(next.primaryVehicleId).toBe(placeholder.id);
+    expect(next.legacyVehicleId).toBe(placeholder.id);
+  });
+
+  it("appends a second real car without changing the primary", () => {
+    const leaf: Vehicle = { id: "leaf", name: "Nissan Leaf", batteryKwh: 40, brand: "Nissan", model: "Leaf" };
+    const next = withAddedCar(settings([tesla], tesla.id), leaf, 0);
+    expect(next.vehicles.map((vehicle) => vehicle.id)).toEqual(["y", "leaf"]);
+    expect(next.primaryVehicleId).toBe("y");
   });
 });
