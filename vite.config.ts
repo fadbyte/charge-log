@@ -34,7 +34,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        cacheId: "charge-log-v4",
+        cacheId: "charge-log-v5",
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,

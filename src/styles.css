@@ -334,16 +334,19 @@ p.section-foot {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.session-meta .meta-bit:not(:last-child)::after,
-.session-extra .meta-bit:not(:last-child)::after {
+.session-meta .meta-bit:not(:last-child)::after {
   content: "\00a0·\00a0";
+}
+.meta-dot {
+  flex: none;
+  color: var(--muted);
+  white-space: pre;
 }
 .myr-note {
   color: var(--faint);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.session-extra .meta-bit + .myr-note::before { content: "\00a0·\00a0"; color: var(--muted); }
 .show-all {
   width: 100%;
   min-height: 44px;
@@ -479,8 +482,8 @@ p.section-foot {
   align-items: end;
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   background: var(--tabbar-bg);
-  backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
   border-top: 0.5px solid var(--hairline);
   z-index: 20;
 }
@@ -757,65 +760,18 @@ p.section-foot {
 .soft { color: var(--muted); font-size: 13px; padding: 0 16px 12px; }
 .form-actions { margin-top: 28px; display: flex; flex-direction: column; gap: 4px; }
 
-.car-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 52px;
-  padding: 4px 8px 4px 16px;
-  min-width: 0;
-}
 .car-name {
-  flex: 1;
-  min-width: 44px;
-  width: 0;
-  min-height: 44px;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
   border: 0;
   background: transparent;
   font-size: 17px;
-  padding: 0;
+  padding: 0 16px;
   outline: none;
 }
 .car-name::placeholder { color: var(--faint); }
-.stepper {
-  display: flex;
-  align-items: center;
-  flex: none;
-  height: 44px;
-  background: var(--surface-tinted);
-  border-radius: 8px;
-}
-.stepper button {
-  width: 44px;
-  height: 44px;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  font-size: 22px;
-  font-weight: 400;
-  line-height: 1;
-  padding: 0;
-}
-.stepper input {
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  border: 0;
-  background: transparent;
-  text-align: right;
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  padding: 0 2px 0 0;
-  outline: none;
-  font-variant-numeric: tabular-nums;
-}
-.stepper-unit {
-  color: var(--muted);
-  font-size: 15px;
-  font-weight: 400;
-  padding-right: 8px;
-}
 .car-actions {
   display: flex;
   align-items: center;
@@ -878,7 +834,6 @@ p.section-foot {
 input[inputmode="decimal"],
 input[type="date"],
 input[type="time"],
-.stepper input,
 .hero-amount,
 .sub,
 .chart-val,

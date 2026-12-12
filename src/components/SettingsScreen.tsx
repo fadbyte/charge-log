@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { currencySymbol, parseNum, roundMoney, trimNumber } from "../format";
+import { currencySymbol, parseNum, roundMoney } from "../format";
 import { CURRENCIES, type Settings, type Vehicle } from "../types";
 import { IconBack, IconChevronRight } from "./Icons";
 
@@ -89,7 +89,6 @@ export function SettingsScreen({
             several={several}
             primary={vehicle.id === settings.primaryVehicleId}
             onName={(name) => updateVehicle(vehicle.id, { name })}
-            onPack={(batteryKwh) => updateVehicle(vehicle.id, { batteryKwh })}
             onPrimary={() => onChange({ primaryVehicleId: vehicle.id })}
             onRemove={() => onRemoveVehicle(vehicle.id)}
           />
@@ -98,7 +97,7 @@ export function SettingsScreen({
           + Add a car
         </button>
       </section>
-      <p className="section-foot">{several ? "Each car keeps its own pack size." : "Add a second car to compare them."}</p>
+      {!several && <p className="section-foot">Add a second car to compare them.</p>}
 
       <h2 className="section-header">Preferences</h2>
       <section className="card group">
@@ -182,7 +181,6 @@ function VehicleEditor({
   several,
   primary,
   onName,
-  onPack,
   onPrimary,
   onRemove,
 }: {
@@ -190,20 +188,14 @@ function VehicleEditor({
   several: boolean;
   primary: boolean;
   onName: (name: string) => void;
-  onPack: (batteryKwh: number) => void;
   onPrimary: () => void;
   onRemove: () => void;
 }) {
   const [name, setName] = useState(vehicle.name);
-  const [pack, setPack] = useState(trimNumber(vehicle.batteryKwh, 1));
 
   useEffect(() => {
     setName(vehicle.name);
   }, [vehicle.name]);
-
-  useEffect(() => {
-    setPack(trimNumber(vehicle.batteryKwh, 1));
-  }, [vehicle.batteryKwh]);
 
   function commitName() {
     const trimmed = name.trim().slice(0, 40);
@@ -214,54 +206,18 @@ function VehicleEditor({
     if (trimmed !== vehicle.name) onName(trimmed);
   }
 
-  function commitPack(raw: string) {
-    const value = parseNum(raw);
-    if (value == null || value < 20 || value > 150) {
-      setPack(trimNumber(vehicle.batteryKwh, 1));
-      return;
-    }
-    onPack(Math.round(value * 10) / 10);
-  }
-
-  function step(delta: number) {
-    const next = Math.min(150, Math.max(20, Math.round((vehicle.batteryKwh + delta) * 10) / 10));
-    onPack(next);
-  }
-
-  const packLabel = several ? `Battery capacity for ${vehicle.name}` : "Battery capacity in kilowatt hours";
-  const downLabel = several ? `Decrease battery capacity for ${vehicle.name}` : "Decrease battery capacity";
-  const upLabel = several ? `Increase battery capacity for ${vehicle.name}` : "Increase battery capacity";
-
   return (
     <div className="car-block">
-      <div className="car-line">
-        <input
-          id={`car-name-${vehicle.id}`}
-          className="car-name"
-          aria-label={several ? `Name for ${vehicle.name}` : "Car name"}
-          value={name}
-          maxLength={40}
-          placeholder="Model Y"
-          onChange={(event) => setName(event.target.value)}
-          onBlur={commitName}
-        />
-        <div className="stepper">
-          <button type="button" onClick={() => step(-1)} aria-label={downLabel}>
-            −
-          </button>
-          <input
-            aria-label={packLabel}
-            inputMode="decimal"
-            value={pack}
-            onChange={(event) => setPack(event.target.value)}
-            onBlur={() => commitPack(pack)}
-          />
-          <span className="stepper-unit">kWh</span>
-          <button type="button" onClick={() => step(1)} aria-label={upLabel}>
-            +
-          </button>
-        </div>
-      </div>
+      <input
+        id={`car-name-${vehicle.id}`}
+        className="car-name"
+        aria-label={several ? `Name for ${vehicle.name}` : "Car name"}
+        value={name}
+        maxLength={40}
+        placeholder="Model Y"
+        onChange={(event) => setName(event.target.value)}
+        onBlur={commitName}
+      />
       {several && (
         <div className="car-actions">
           <button type="button" className={primary ? "is-primary" : undefined} aria-pressed={primary} onClick={onPrimary}>

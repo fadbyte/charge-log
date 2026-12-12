@@ -168,6 +168,41 @@ export function chartAmount(amount: number): string {
   return rounded.toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/** One middle dot between metadata fragments. */
+export const META_SEPARATOR = " · ";
+
+/** Drop blank metadata so a join never leaves a doubled separator. */
+export function metaSegments(parts: ReadonlyArray<string | null | undefined | false>): string[] {
+  return parts.filter((part): part is string => typeof part === "string" && part.trim().length > 0);
+}
+
+/** Join visible metadata with one middle dot. */
+export function joinMeta(parts: ReadonlyArray<string | null | undefined | false>): string {
+  return metaSegments(parts).join(META_SEPARATOR);
+}
+
+export interface RecentExtraSegment {
+  key: "duration" | "myr";
+  text: string;
+  note: boolean;
+}
+
+/** Duration and the original MYR amount, in display order. Empty values are omitted. */
+export function recentExtraSegments(session: {
+  durationMin: number | null;
+  costMyr: number | null;
+}): RecentExtraSegment[] {
+  const segments: RecentExtraSegment[] = [];
+  if (session.durationMin != null) segments.push({ key: "duration", text: `${session.durationMin} min`, note: false });
+  if (session.costMyr != null) segments.push({ key: "myr", text: `RM ${session.costMyr.toFixed(2)}`, note: true });
+  return segments.filter((segment) => segment.text.trim().length > 0);
+}
+
+/** Recent-row extra line, e.g. "45 min · RM 57.30". */
+export function formatRecentExtra(session: { durationMin: number | null; costMyr: number | null }): string {
+  return joinMeta(recentExtraSegments(session).map((segment) => segment.text));
+}
+
 /** Energy that can go into a kWh total or a $/kWh average. Blank and zero do not. */
 export function knownEnergy(kwh: number | null): number | null {
   if (typeof kwh !== "number" || !Number.isFinite(kwh) || kwh <= 0) return null;

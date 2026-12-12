@@ -1,5 +1,15 @@
-import { useState } from "react";
-import { currencySymbol, formatDay, formatKwh, formatKwhCompact, formatMoney, knownEnergy } from "../format";
+import { Fragment, useState } from "react";
+import {
+  currencySymbol,
+  formatDay,
+  formatKwh,
+  formatKwhCompact,
+  formatMoney,
+  knownEnergy,
+  META_SEPARATOR,
+  metaSegments,
+  recentExtraSegments,
+} from "../format";
 import { buildHome } from "../stats";
 import { providerById, type Session, type Settings } from "../types";
 import { hasSeveralCars, listVehicles, resolveVehicle, resolveVehicleId } from "../vehicles";
@@ -113,13 +123,14 @@ export function HomeScreen({
                     const car = resolveVehicle(session, settings);
                     const title = session.location || provider.name;
                     const energy = knownEnergy(session.kwh);
-                    const bits = [
+                    const bits = metaSegments([
                       showCar ? car.name : null,
                       session.location ? provider.short : null,
                       formatDay(session.startedAt),
                       session.chargeType ? session.chargeType.toUpperCase() : null,
                       energy != null ? formatKwh(energy) : null,
-                    ].filter((bit): bit is string => Boolean(bit));
+                    ]);
+                    const extra = recentExtraSegments(session);
                     const label = [title, many ? car.name : null, formatDay(session.startedAt), formatMoney(session.cost, currency)]
                       .filter(Boolean)
                       .join(", ");
@@ -148,10 +159,14 @@ export function HomeScreen({
                             ))}
                           </span>
                         )}
-                        {(session.durationMin != null || session.costMyr != null) && (
+                        {extra.length > 0 && (
                           <span className="session-extra">
-                            {session.durationMin != null && <span className="meta-bit">{session.durationMin} min</span>}
-                            {session.costMyr != null && <span className="myr-note">RM {session.costMyr.toFixed(2)}</span>}
+                            {extra.map((part, index) => (
+                              <Fragment key={part.key}>
+                                {index > 0 && <span className="meta-dot">{META_SEPARATOR}</span>}
+                                <span className={part.note ? "myr-note" : "meta-bit"}>{part.text}</span>
+                              </Fragment>
+                            ))}
                           </span>
                         )}
                       </button>
