@@ -10,6 +10,7 @@ import {
   type Settings,
   type Vehicle,
 } from "./types";
+import { isUntouchedPlaceholder } from "./vehicles";
 
 const KEY = "charge-log.v1";
 const PACK_MIN = 20;
@@ -35,8 +36,20 @@ export function isPersistent(): boolean {
   return persistent;
 }
 
+function freshSettings(): Settings {
+  return {
+    batteryKwh: DEFAULT_SETTINGS.batteryKwh,
+    currency: DEFAULT_SETTINGS.currency,
+    petrolMonthly: null,
+    vehicles: [],
+    primaryVehicleId: "",
+    legacyVehicleId: "",
+    lastVehicleId: null,
+  };
+}
+
 function empty(): Database {
-  return { sessions: [], settings: { ...DEFAULT_SETTINGS, vehicles: [{ ...DEFAULT_SETTINGS.vehicles[0] }] } };
+  return { sessions: [], settings: freshSettings() };
 }
 
 function isProvider(value: string): value is ProviderId {
@@ -104,22 +117,19 @@ export function normalizeSettings(value: unknown): Settings {
       vehicles.push(vehicle);
     }
   }
-  if (vehicles.length === 0) {
-    vehicles.push({ id: LEGACY_VEHICLE_ID, name: "Car", batteryKwh: battery });
-  }
   const primaryVehicleId = vehicles.some((vehicle) => vehicle.id === row.primaryVehicleId)
     ? (row.primaryVehicleId as string)
-    : vehicles[0].id;
+    : (vehicles[0]?.id ?? "");
   const legacyVehicleId = vehicles.some((vehicle) => vehicle.id === row.legacyVehicleId)
     ? (row.legacyVehicleId as string)
-    : vehicles[0].id;
+    : (vehicles[0]?.id ?? "");
   const lastVehicleId =
     typeof row.lastVehicleId === "string" && vehicles.some((vehicle) => vehicle.id === row.lastVehicleId)
       ? row.lastVehicleId
       : null;
-  const primary = vehicles.find((vehicle) => vehicle.id === primaryVehicleId) ?? vehicles[0];
+  const primary = vehicles.find((vehicle) => vehicle.id === primaryVehicleId);
   return {
-    batteryKwh: primary.batteryKwh,
+    batteryKwh: primary?.batteryKwh ?? battery,
     currency,
     petrolMonthly: petrol,
     vehicles,
@@ -174,7 +184,30 @@ export function databaseFromUnknown(value: unknown): Database {
   const sessions = Array.isArray(parsed.sessions)
     ? parsed.sessions.map(normalizeSession).filter((session): session is Session => session !== null)
     : [];
-  return { sessions, settings: normalizeSettings(parsed.settings) };
+  const settingsInput =
+    parsed.settings && typeof parsed.settings === "object" ? (parsed.settings as Partial<Settings>) : {};
+  let settings = normalizeSettings(settingsInput);
+  // Pre-multi-car installs stored a pack size and sessions, but no vehicles list.
+  // Keep that implicit car when sessions already exist. A fresh install does not get one.
+  if (sessions.length > 0 && !Array.isArray(settingsInput.vehicles)) {
+    settings = normalizeSettings({
+      ...settingsInput,
+      vehicles: [{ id: LEGACY_VEHICLE_ID, name: "Car", batteryKwh: settings.batteryKwh }],
+      primaryVehicleId: LEGACY_VEHICLE_ID,
+      legacyVehicleId: LEGACY_VEHICLE_ID,
+    });
+  }
+  // An untouched default "Car" with no sessions is the old first-visit placeholder.
+  if (sessions.length === 0 && isUntouchedPlaceholder(settings)) {
+    settings = normalizeSettings({
+      ...settings,
+      vehicles: [],
+      primaryVehicleId: "",
+      legacyVehicleId: "",
+      lastVehicleId: null,
+    });
+  }
+  return { sessions, settings };
 }
 
 export function loadDatabase(): Database {

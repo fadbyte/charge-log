@@ -1,17 +1,58 @@
 import { LEGACY_VEHICLE_ID, type Session, type Settings, type Vehicle } from "./types";
 
+/** The generic car older builds created before the owner picked a real one. */
+export function isPlaceholderCar(vehicle: Vehicle): boolean {
+  return vehicle.name === "Car" && !vehicle.brand?.trim() && !vehicle.model?.trim() && !vehicle.photoDataUrl?.trim();
+}
+
+/** One untouched default car, and nothing else. */
+export function isUntouchedPlaceholder(settings: Settings): boolean {
+  return settings.vehicles.length === 1 && isPlaceholderCar(settings.vehicles[0]);
+}
+
+/** True when the garage has a car other than the untouched default placeholder. */
+export function hasRealCar(settings: Settings): boolean {
+  return settings.vehicles.some((vehicle) => !isPlaceholderCar(vehicle));
+}
+
+/** Home step 1: no sessions yet, and no real car. */
+export function needsCarSetup(settings: Settings, sessionCount: number): boolean {
+  return sessionCount === 0 && !hasRealCar(settings);
+}
+
 export function listVehicles(settings: Settings): Vehicle[] {
-  if (settings.vehicles.length > 0) return settings.vehicles;
-  return [{ id: LEGACY_VEHICLE_ID, name: "Car", batteryKwh: settings.batteryKwh }];
+  return settings.vehicles;
 }
 
 export function hasSeveralCars(settings: Settings): boolean {
   return listVehicles(settings).length >= 2;
 }
 
-export function primaryVehicle(settings: Settings): Vehicle {
+export function primaryVehicle(settings: Settings): Vehicle | null {
   const vehicles = listVehicles(settings);
+  if (vehicles.length === 0) return null;
   return vehicles.find((vehicle) => vehicle.id === settings.primaryVehicleId) ?? vehicles[0];
+}
+
+/**
+ * Add a car. The first real car becomes primary. An untouched "Car" placeholder
+ * with no sessions is replaced so it is not left behind.
+ */
+export function withAddedCar(settings: Settings, vehicle: Vehicle, sessionCount: number): Settings {
+  const replacingPlaceholder = sessionCount === 0 && isUntouchedPlaceholder(settings);
+  const first = settings.vehicles.length === 0 || replacingPlaceholder;
+  const vehicles = first ? [vehicle] : [...settings.vehicles, vehicle];
+  const primaryVehicleId = first ? vehicle.id : settings.primaryVehicleId;
+  const legacyVehicleId = first ? vehicle.id : settings.legacyVehicleId;
+  const primary = vehicles.find((item) => item.id === primaryVehicleId) ?? vehicle;
+  return {
+    ...settings,
+    vehicles,
+    primaryVehicleId,
+    legacyVehicleId,
+    lastVehicleId: first ? vehicle.id : settings.lastVehicleId,
+    batteryKwh: primary.batteryKwh,
+  };
 }
 
 export function resolveVehicleId(session: Session, settings: Settings): string {
@@ -20,13 +61,20 @@ export function resolveVehicleId(session: Session, settings: Settings): string {
   if (settings.legacyVehicleId && vehicles.some((vehicle) => vehicle.id === settings.legacyVehicleId)) {
     return settings.legacyVehicleId;
   }
-  return primaryVehicle(settings).id;
+  return primaryVehicle(settings)?.id ?? "";
 }
 
 export function resolveVehicle(session: Session, settings: Settings): Vehicle {
   const vehicles = listVehicles(settings);
   const id = resolveVehicleId(session, settings);
-  return vehicles.find((vehicle) => vehicle.id === id) ?? primaryVehicle(settings);
+  return (
+    vehicles.find((vehicle) => vehicle.id === id) ??
+    primaryVehicle(settings) ?? {
+      id: LEGACY_VEHICLE_ID,
+      name: "",
+      batteryKwh: settings.batteryKwh,
+    }
+  );
 }
 
 /** The car that becomes primary after a removal. The following car takes over, wrapping to the first. */
@@ -45,5 +93,5 @@ export function defaultVehicleId(settings: Settings, session: Session | null): s
   if (settings.lastVehicleId && vehicles.some((vehicle) => vehicle.id === settings.lastVehicleId)) {
     return settings.lastVehicleId;
   }
-  return primaryVehicle(settings).id;
+  return primaryVehicle(settings)?.id ?? "";
 }

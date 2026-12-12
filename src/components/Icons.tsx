@@ -94,6 +94,22 @@ export function IconChevron({ direction }: { direction: "up" | "down" }) {
   );
 }
 
+export function IconCarPlus() {
+  return (
+    <svg width="38" height="38" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <g transform="translate(-0.5 4)">
+        <path d="M4 21v-3.2c0-1.3.8-2.3 2-2.7l3.2-1 3.3-4c.6-.7 1.4-1.1 2.3-1.1h5.4c1 0 1.9.4 2.5 1.1l2.6 3.2 2.3.8c1.4.5 2.4 1.6 2.4 3v3.9c0 .6-.4 1-1 1h-1.6" />
+        <path d="M2.6 22h1.2" />
+        <path d="M10.6 22h10.8" />
+        <path d="M28.4 22h1" />
+        <circle cx="8.3" cy="22" r="2.6" />
+        <circle cx="23.7" cy="22" r="2.6" />
+      </g>
+      <path d="M30.2 3.6v6M27.2 6.6h6" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
 export function IconCar({ size = 30 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">

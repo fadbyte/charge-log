@@ -1,8 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { importCsv, sessionsFromCsv, toCsv } from "./csv";
+import { applyCsvImport, importCsv, sessionsFromCsv, toCsv } from "./csv";
 import { singaporeParts } from "./format";
 import { sampleSessions } from "./sample";
-import { DEFAULT_SETTINGS, type Session, type Vehicle } from "./types";
+import { databaseFromUnknown } from "./storage";
+import { DEFAULT_SETTINGS, type Session, type Settings, type Vehicle } from "./types";
+
+function freshSettings(vehicles: Vehicle[] = []): Settings {
+  const primary = vehicles[0]?.id ?? "";
+  return {
+    batteryKwh: 60,
+    currency: "SGD",
+    petrolMonthly: null,
+    vehicles,
+    primaryVehicleId: primary,
+    legacyVehicleId: primary,
+    lastVehicleId: null,
+  };
+}
 
 describe("csv", () => {
   it("round-trips the sample sessions", () => {
@@ -70,6 +84,49 @@ describe("csv", () => {
     expect(imported.vehicles.map((vehicle) => vehicle.name)).toEqual(["Car", "BYD Atto 3"]);
     expect(imported.sessions[0].vehicleId).toBe(imported.vehicles[1].id);
     expect(imported.sessions[0].chargeType).toBe("ac");
+  });
+
+  it("creates cars from an empty garage and does not leave a Car behind", () => {
+    const text = [
+      "provider,started_at,kwh,cost,vehicle",
+      "CDG,2026-12-02T15:04:00+08:00,14.7,10.22,BYD Atto 3",
+      "Tesla,2026-12-03T18:08:00+08:00,9.7,6.64,Tesla Model Y",
+    ].join("\n");
+    const imported = applyCsvImport(freshSettings(), text, 0);
+    expect(imported.sessions).toHaveLength(2);
+    expect(imported.settings.vehicles.map((vehicle) => vehicle.name)).toEqual(["BYD Atto 3", "Tesla Model Y"]);
+    expect(imported.settings.primaryVehicleId).toBe(imported.settings.vehicles[0].id);
+    expect(imported.settings.legacyVehicleId).toBe(imported.settings.vehicles[0].id);
+    expect(imported.sessions[0].vehicleId).toBe(imported.settings.vehicles[0].id);
+    expect(imported.sessions[1].vehicleId).toBe(imported.settings.vehicles[1].id);
+    expect(imported.settings.vehicles.some((vehicle) => vehicle.name === "Car")).toBe(false);
+    const reloaded = databaseFromUnknown(imported);
+    expect(reloaded.settings.vehicles.map((vehicle) => vehicle.name)).toEqual(["BYD Atto 3", "Tesla Model Y"]);
+  });
+
+  it("replaces an untouched Car placeholder when importing before any sessions", () => {
+    const text = "provider,started_at,kwh,cost,vehicle\nCDG,2026-12-02T15:04:00+08:00,14.7,10.22,BYD Atto 3\n";
+    const placeholder = freshSettings([{ id: "car-default", name: "Car", batteryKwh: 60 }]);
+    const imported = applyCsvImport(placeholder, text, 0);
+    expect(imported.settings.vehicles.map((vehicle) => vehicle.name)).toEqual(["BYD Atto 3"]);
+    expect(imported.settings.primaryVehicleId).toBe(imported.settings.vehicles[0].id);
+  });
+
+  it("keeps an existing Car when the install already has sessions", () => {
+    const text = "provider,started_at,kwh,cost,vehicle\nCDG,2026-12-02T15:04:00+08:00,14.7,10.22,BYD Atto 3\n";
+    const placeholder = freshSettings([{ id: "car-default", name: "Car", batteryKwh: 60 }]);
+    const imported = applyCsvImport(placeholder, text, 4);
+    expect(imported.settings.vehicles.map((vehicle) => vehicle.name)).toEqual(["Car", "BYD Atto 3"]);
+    expect(imported.settings.primaryVehicleId).toBe("car-default");
+  });
+
+  it("imports a file with no vehicle column into an empty garage", () => {
+    const text = ["provider,location,date,kwh,cost", "Tesla,City Square Mall,2026-11-15,12,8.16"].join("\n");
+    const imported = applyCsvImport(freshSettings(), text, 0);
+    expect(imported.sessions).toHaveLength(1);
+    expect(imported.settings.vehicles).toEqual([]);
+    expect(imported.settings.primaryVehicleId).toBe("");
+    expect(databaseFromUnknown(imported).settings.vehicles).toEqual([]);
   });
 
   it("quotes locations that contain commas", () => {

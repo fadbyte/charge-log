@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { applyCarDraft, type CarDraft } from "../cars";
 import { currencySymbol, parseNum, roundMoney } from "../format";
 import { CURRENCIES, type Settings } from "../types";
+import { withAddedCar } from "../vehicles";
 import { AddCarSheet, EditCarSheet } from "./CarSheets";
 import { CarThumb } from "./CarThumb";
 import { IconBack, IconChevronRight } from "./Icons";
@@ -55,9 +56,20 @@ export function SettingsScreen({
   }
 
   function addCar(draft: CarDraft, photo: string | null) {
-    const vehicle = applyCarDraft({ id: crypto.randomUUID(), name: "", batteryKwh: 60 }, draft, photo);
+    const vehicle = applyCarDraft(
+      { id: crypto.randomUUID(), name: "", batteryKwh: settings.batteryKwh || 60 },
+      draft,
+      photo,
+    );
     if (!vehicle) return;
-    onChange({ vehicles: [...settings.vehicles, vehicle] });
+    const next = withAddedCar(settings, vehicle, sessionCount);
+    onChange({
+      vehicles: next.vehicles,
+      primaryVehicleId: next.primaryVehicleId,
+      legacyVehicleId: next.legacyVehicleId,
+      lastVehicleId: next.lastVehicleId,
+      batteryKwh: next.batteryKwh,
+    });
     setAdding(false);
   }
 

@@ -1,4 +1,5 @@
-import type { Session } from "./types";
+import type { Session, Settings, Vehicle } from "./types";
+import { isPlaceholderCar } from "./vehicles";
 
 interface SampleInput {
   id: string;
@@ -29,6 +30,39 @@ function session(input: SampleInput): Session {
     costMyr: null,
     createdAt: input.startedAt,
     updatedAt: input.startedAt,
+  };
+}
+
+/** Demo car created when sample data is loaded before any real car exists. */
+export const SAMPLE_CAR_NAME = "Tesla Model Y";
+
+/**
+ * Sample sessions, plus a real demo car when the garage is empty or still the
+ * untouched "Car" placeholder. Existing cars, and any install that already has
+ * sessions, stay as they are.
+ */
+export function applySample(settings: Settings, sessionCount: number): { sessions: Session[]; settings: Settings } {
+  const sessions = sampleSessions();
+  if (sessionCount > 0 || settings.vehicles.some((vehicle) => !isPlaceholderCar(vehicle))) {
+    return { sessions, settings };
+  }
+  const car: Vehicle = {
+    id: crypto.randomUUID(),
+    name: SAMPLE_CAR_NAME,
+    brand: "Tesla",
+    model: "Model Y",
+    batteryKwh: settings.batteryKwh > 0 ? settings.batteryKwh : 60,
+  };
+  return {
+    sessions: sessions.map((session) => ({ ...session, vehicleId: car.id })),
+    settings: {
+      ...settings,
+      vehicles: [car],
+      primaryVehicleId: car.id,
+      legacyVehicleId: car.id,
+      lastVehicleId: car.id,
+      batteryKwh: car.batteryKwh,
+    },
   };
 }
 

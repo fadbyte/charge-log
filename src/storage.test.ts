@@ -119,6 +119,92 @@ describe("storage migration", () => {
   });
 });
 
+describe("fresh install and placeholder cars", () => {
+  const session = {
+    id: "old-1",
+    provider: "tesla",
+    location: "City Square Mall",
+    startedAt: "2026-12-08T10:00:00+08:00",
+    kwh: 10,
+    cost: 6.8,
+  };
+
+  it("starts a fresh install with no cars", () => {
+    const database = databaseFromUnknown({ sessions: [], settings: { batteryKwh: 60, currency: "SGD", petrolMonthly: null } });
+    expect(database.sessions).toEqual([]);
+    expect(database.settings.vehicles).toEqual([]);
+    expect(database.settings.primaryVehicleId).toBe("");
+    expect(database.settings.legacyVehicleId).toBe("");
+    expect(normalizeSettings({}).vehicles).toEqual([]);
+    expect(normalizeSettings({}).primaryVehicleId).toBe("");
+  });
+
+  it("drops an untouched Car placeholder when there are no sessions", () => {
+    const database = databaseFromUnknown({
+      sessions: [],
+      settings: {
+        batteryKwh: 75,
+        currency: "MYR",
+        petrolMonthly: 180,
+        vehicles: [{ id: "car-default", name: "Car", batteryKwh: 75 }],
+        primaryVehicleId: "car-default",
+        legacyVehicleId: "car-default",
+      },
+    });
+    expect(database.settings.vehicles).toEqual([]);
+    expect(database.settings.primaryVehicleId).toBe("");
+    expect(database.settings.legacyVehicleId).toBe("");
+    expect(database.settings.batteryKwh).toBe(75);
+    expect(database.settings.currency).toBe("MYR");
+    expect(database.settings.petrolMonthly).toBe(180);
+  });
+
+  it("keeps the default Car when sessions already exist", () => {
+    const database = databaseFromUnknown({
+      sessions: [session],
+      settings: {
+        batteryKwh: 75,
+        currency: "SGD",
+        vehicles: [{ id: LEGACY_VEHICLE_ID, name: "Car", batteryKwh: 75 }],
+        primaryVehicleId: LEGACY_VEHICLE_ID,
+        legacyVehicleId: LEGACY_VEHICLE_ID,
+      },
+    });
+    expect(database.sessions).toHaveLength(1);
+    expect(database.settings.vehicles).toEqual([{ id: LEGACY_VEHICLE_ID, name: "Car", batteryKwh: 75 }]);
+    expect(database.settings.primaryVehicleId).toBe(LEGACY_VEHICLE_ID);
+    expect(database.settings.legacyVehicleId).toBe(LEGACY_VEHICLE_ID);
+  });
+
+  it("keeps a real car with no sessions", () => {
+    const y = { id: "y", name: "Tesla Model Y", batteryKwh: 75, brand: "Tesla", model: "Model Y" };
+    const database = databaseFromUnknown({
+      sessions: [],
+      settings: { batteryKwh: 75, currency: "SGD", vehicles: [y], primaryVehicleId: "y", legacyVehicleId: "y" },
+    });
+    expect(database.settings.vehicles).toEqual([y]);
+    expect(database.settings.primaryVehicleId).toBe("y");
+  });
+
+  it("keeps a named Car that has a brand, model, or photo", () => {
+    const named = { id: "c", name: "Car", batteryKwh: 60, brand: "Tesla" };
+    const database = databaseFromUnknown({
+      sessions: [],
+      settings: { vehicles: [named], primaryVehicleId: "c" },
+    });
+    expect(database.settings.vehicles).toEqual([named]);
+  });
+
+  it("does not invent a Car when an empty garage is saved with sessions", () => {
+    const database = databaseFromUnknown({
+      sessions: [session],
+      settings: { batteryKwh: 60, currency: "SGD", vehicles: [], primaryVehicleId: "", legacyVehicleId: "" },
+    });
+    expect(database.settings.vehicles).toEqual([]);
+    expect(database.sessions).toHaveLength(1);
+  });
+});
+
 describe("localStorage currency", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -153,5 +239,23 @@ describe("localStorage currency", () => {
     expect(database.settings.batteryKwh).toBe(75);
     expect(database.sessions[0].cost).toBe(6.8);
     expect(store.get("charge-log.v1")).toBe(raw);
+  });
+
+  it("loads a fresh install with an empty garage", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    });
+    const database = loadDatabase();
+    expect(database.sessions).toEqual([]);
+    expect(database.settings.vehicles).toEqual([]);
+    expect(database.settings.primaryVehicleId).toBe("");
+    expect(store.size).toBe(0);
   });
 });
