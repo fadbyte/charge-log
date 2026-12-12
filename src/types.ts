@@ -32,8 +32,12 @@ export type EntryCurrency = "SGD" | "MYR";
 export interface Vehicle {
   id: string;
   name: string;
-  /** Usable pack size, for the charging-loss estimate. */
+  /** Usable pack size, for the charging-loss estimate. Silent in the UI; defaults to 60. */
   batteryKwh: number;
+  brand?: string;
+  model?: string;
+  /** Square JPEG data URL. Optional, and only stored on this phone. */
+  photoDataUrl?: string;
 }
 
 export interface Session {

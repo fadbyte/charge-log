@@ -11,7 +11,7 @@ import { sampleSessions } from "./sample";
 import { isPersistent, loadDatabase, normalizeSettings, saveDatabase } from "./storage";
 import { buildInsights, missingHint } from "./stats";
 import { providerById, type Database, type Session, type Settings } from "./types";
-import { defaultVehicleId, resolveVehicleId } from "./vehicles";
+import { defaultVehicleId, primaryAfterRemoval, resolveVehicleId } from "./vehicles";
 
 type Screen =
   | { name: "home" }
@@ -191,7 +191,7 @@ export default function App() {
     const vehicle = settings.vehicles.find((item) => item.id === id);
     if (!vehicle || settings.vehicles.length < 2) return;
     const remaining = settings.vehicles.filter((item) => item.id !== id);
-    const primaryVehicleId = settings.primaryVehicleId === id ? remaining[0].id : settings.primaryVehicleId;
+    const primaryVehicleId = primaryAfterRemoval(settings.vehicles, id, settings.primaryVehicleId);
     const legacyVehicleId = settings.legacyVehicleId === id ? primaryVehicleId : settings.legacyVehicleId;
     const nextPrimary = remaining.find((item) => item.id === primaryVehicleId) ?? remaining[0];
     const count = database.sessions.filter((session) => resolveVehicleId(session, settings) === id).length;

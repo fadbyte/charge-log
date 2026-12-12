@@ -72,8 +72,9 @@ describe("sample insights", () => {
     expect(change.body).toContain("93.6 kWh");
     expect(change.body).toContain("28.9 kWh");
     expect(missingHint(sessions, settings(), cards)).toBe(
-      "Add odometer readings, battery percent, or a petrol figure in Settings for more.",
+      "Add odometer readings or a petrol figure in Settings for more.",
     );
+    expect(missingHint(sessions, settings(), cards)).not.toContain("battery");
   });
 });
 

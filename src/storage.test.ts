@@ -80,6 +80,43 @@ describe("storage migration", () => {
     expect(normalizeSettings({ currency: "XYZ", batteryKwh: 60, petrolMonthly: null }).currency).toBe("SGD");
     expect(normalizeSettings({ batteryKwh: 60, petrolMonthly: null }).currency).toBe("SGD");
   });
+
+  it("keeps brand, model, and a photo, and still defaults a missing pack to 60", () => {
+    const photo = "data:image/jpeg;base64,abc";
+    const settings = normalizeSettings({
+      currency: "SGD",
+      vehicles: [
+        { id: "y", name: "Tesla Model Y", batteryKwh: 75, brand: "Tesla", model: "Model Y", photoDataUrl: photo },
+        { id: "leaf", name: "Leaf", brand: " Nissan ", model: " Leaf " },
+        { id: "bad", name: "Nope", batteryKwh: 60, photoDataUrl: "https://example.com/car.jpg", brand: "  " },
+      ],
+      primaryVehicleId: "y",
+    });
+    expect(settings.vehicles[0]).toEqual({
+      id: "y",
+      name: "Tesla Model Y",
+      batteryKwh: 75,
+      brand: "Tesla",
+      model: "Model Y",
+      photoDataUrl: photo,
+    });
+    expect(settings.batteryKwh).toBe(75);
+    expect(settings.vehicles[1]).toEqual({ id: "leaf", name: "Leaf", batteryKwh: 60, brand: "Nissan", model: "Leaf" });
+    expect(settings.vehicles[2]).toEqual({ id: "bad", name: "Nope", batteryKwh: 60 });
+    expect(settings.vehicles[2].photoDataUrl).toBeUndefined();
+  });
+
+  it("drops an oversized photo and ignores a non-image data url", () => {
+    const huge = `data:image/jpeg;base64,${"a".repeat(180_000)}`;
+    const settings = normalizeSettings({
+      vehicles: [
+        { id: "a", name: "A", batteryKwh: 60, photoDataUrl: huge },
+        { id: "b", name: "B", batteryKwh: 60, photoDataUrl: "data:text/plain,hello" },
+      ],
+    });
+    expect(settings.vehicles[0].photoDataUrl).toBeUndefined();
+    expect(settings.vehicles[1].photoDataUrl).toBeUndefined();
+  });
 });
 
 describe("localStorage currency", () => {

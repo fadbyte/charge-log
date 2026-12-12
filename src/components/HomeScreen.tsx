@@ -150,23 +150,27 @@ export function HomeScreen({
                             <IconChevronRight />
                           </span>
                         </span>
-                        {bits.length > 0 && (
+                        {(bits.length > 0 || extra.length > 0) && (
                           <span className="session-meta">
-                            {bits.map((bit, index) => (
-                              <span className="meta-bit" key={`${bit}-${index}`}>
-                                {bit}
+                            {bits.length > 0 && (
+                              <span className="meta-main">
+                                {bits.map((bit, index) => (
+                                  <span className="meta-bit" key={`${bit}-${index}`}>
+                                    {bit}
+                                  </span>
+                                ))}
                               </span>
-                            ))}
-                          </span>
-                        )}
-                        {extra.length > 0 && (
-                          <span className="session-extra">
-                            {extra.map((part, index) => (
-                              <Fragment key={part.key}>
-                                {index > 0 && <span className="meta-dot">{META_SEPARATOR}</span>}
-                                <span className={part.note ? "myr-note" : "meta-bit"}>{part.text}</span>
-                              </Fragment>
-                            ))}
+                            )}
+                            {extra.length > 0 && (
+                              <span className="meta-tail">
+                                {extra.map((part, index) => (
+                                  <Fragment key={part.key}>
+                                    {(index > 0 || bits.length > 0) && <span className="meta-dot">{META_SEPARATOR}</span>}
+                                    <span className={part.note ? "myr-note" : undefined}>{part.text}</span>
+                                  </Fragment>
+                                ))}
+                              </span>
+                            )}
                           </span>
                         )}
                       </button>

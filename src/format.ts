@@ -181,6 +181,13 @@ export function joinMeta(parts: ReadonlyArray<string | null | undefined | false>
   return metaSegments(parts).join(META_SEPARATOR);
 }
 
+/** Compact session length so a Recent row can keep duration on its second line. 24 → "24m". */
+export function formatDuration(minutes: number): string {
+  const rounded = Math.round(minutes);
+  if (!Number.isFinite(rounded)) return "";
+  return `${rounded}m`;
+}
+
 export interface RecentExtraSegment {
   key: "duration" | "myr";
   text: string;
@@ -193,12 +200,15 @@ export function recentExtraSegments(session: {
   costMyr: number | null;
 }): RecentExtraSegment[] {
   const segments: RecentExtraSegment[] = [];
-  if (session.durationMin != null) segments.push({ key: "duration", text: `${session.durationMin} min`, note: false });
+  if (session.durationMin != null) {
+    const text = formatDuration(session.durationMin);
+    if (text) segments.push({ key: "duration", text, note: false });
+  }
   if (session.costMyr != null) segments.push({ key: "myr", text: `RM ${session.costMyr.toFixed(2)}`, note: true });
   return segments.filter((segment) => segment.text.trim().length > 0);
 }
 
-/** Recent-row extra line, e.g. "45 min · RM 57.30". */
+/** Recent-row trailing metadata, e.g. "45m · RM 57.30". */
 export function formatRecentExtra(session: { durationMin: number | null; costMyr: number | null }): string {
   return joinMeta(recentExtraSegments(session).map((segment) => segment.text));
 }
