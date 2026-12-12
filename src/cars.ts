@@ -10,15 +10,47 @@ export interface CarCatalogBrand {
 
 export const CAR_CATALOG: readonly CarCatalogBrand[] = [
   { name: "Tesla", models: ["Model Y", "Model 3", "Model S", "Model X"] },
-  { name: "BYD", models: ["Atto 3", "Seal", "Dolphin", "M6", "Sealion 7"] },
+  { name: "BYD", models: ["Atto 3", "Seal", "Dolphin", "M6", "Sealion 7", "e6", "Sealion 6"] },
+  { name: "AION", models: ["Y Plus", "ES", "V", "Hyptec HT"] },
+  { name: "Xpeng", models: ["G6", "G9", "X9"] },
+  { name: "Zeekr", models: ["X", "009", "7X"] },
   { name: "Hyundai", models: ["Ioniq 5", "Ioniq 6", "Kona Electric"] },
-  { name: "Kia", models: ["EV6", "EV9", "Niro EV", "EV5"] },
-  { name: "MG", models: ["MG4", "ZS EV", "MG5"] },
-  { name: "BMW", models: ["iX1", "iX3", "i4", "i5", "iX"] },
-  { name: "Mercedes", models: ["EQA", "EQB", "EQE", "EQS"] },
-  { name: "Volvo", models: ["EX30", "XC40 Recharge", "EX40", "C40"] },
+  { name: "Kia", models: ["EV6", "EV9", "EV5", "Niro EV"] },
+  { name: "MG", models: ["MG4", "ZS EV", "MGS5 EV", "Cyberster", "MG5"] },
+  { name: "BMW", models: ["iX1", "iX2", "iX3", "i4", "i5", "i7", "iX"] },
+  { name: "Mercedes-Benz", models: ["EQA", "EQB", "EQE", "EQE SUV", "EQS", "EQS SUV", "G 580 EQ"] },
+  { name: "Volvo", models: ["EX30", "EX40", "EC40", "EX90", "XC40 Recharge", "C40 Recharge"] },
   { name: "Polestar", models: ["Polestar 2", "Polestar 3", "Polestar 4"] },
+  { name: "Ora", models: ["Good Cat", "07"] },
+  { name: "Smart", models: ["#1", "#3", "#5"] },
+  { name: "Omoda", models: ["E5"] },
+  { name: "Jaecoo", models: ["J6"] },
+  { name: "Deepal", models: ["S07"] },
+  { name: "Dongfeng", models: ["Box"] },
+  { name: "Leapmotor", models: ["C10", "T03"] },
+  { name: "Neta", models: ["X", "V-II"] },
+  { name: "Seres", models: ["3"] },
+  { name: "Chery", models: ["EQ7"] },
+  { name: "Geely", models: ["EX5"] },
+  { name: "Audi", models: ["Q4 e-tron", "Q6 e-tron", "Q8 e-tron", "e-tron GT", "A6 e-tron"] },
+  { name: "Porsche", models: ["Taycan", "Macan Electric"] },
+  { name: "Mini", models: ["Cooper Electric", "Aceman", "Countryman Electric"] },
+  { name: "Nissan", models: ["Leaf", "Ariya"] },
+  { name: "Lexus", models: ["RZ", "UX 300e"] },
+  { name: "Toyota", models: ["bZ4X"] },
+  { name: "Subaru", models: ["Solterra"] },
+  { name: "Peugeot", models: ["e-2008", "e-208", "e-3008"] },
+  { name: "Renault", models: ["Megane E-Tech", "Scenic E-Tech"] },
+  { name: "Volkswagen", models: ["ID.4", "ID.5", "ID. Buzz"] },
+  { name: "Lotus", models: ["Eletre", "Emeya"] },
+  { name: "Rolls-Royce", models: ["Spectre"] },
+  { name: "Maxus", models: ["MIFA 9", "MIFA 7", "eDeliver 3"] },
 ];
+
+/** Cars saved before the catalog used Mercedes-Benz. */
+const LEGACY_BRANDS: Readonly<Record<string, string>> = {
+  mercedes: "Mercedes-Benz",
+};
 
 export interface CarDraft {
   /** Catalog brand, `Other…`, or "" when unset. */
@@ -42,6 +74,46 @@ export function catalogBrandNames(): string[] {
 
 export function catalogModels(brandChoice: string): readonly string[] {
   return CAR_CATALOG.find((brand) => brand.name === brandChoice)?.models ?? [];
+}
+
+export interface BrandMatch {
+  name: string;
+  modelCount: number;
+  matchStart: number;
+  matchEnd: number;
+}
+
+/** Prefix matches first (catalog order), then substring matches. */
+export function searchBrands(query: string): BrandMatch[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const prefix: BrandMatch[] = [];
+  const substring: BrandMatch[] = [];
+  for (const brand of CAR_CATALOG) {
+    const index = brand.name.toLowerCase().indexOf(q);
+    if (index < 0) continue;
+    const match: BrandMatch = {
+      name: brand.name,
+      modelCount: brand.models.length,
+      matchStart: index,
+      matchEnd: index + q.length,
+    };
+    if (index === 0) prefix.push(match);
+    else substring.push(match);
+  }
+  return [...prefix, ...substring];
+}
+
+/** Trimmed query when it is not an exact catalog brand, otherwise null. */
+export function customBrandOffer(query: string): string | null {
+  const trimmed = query.trim();
+  if (!trimmed) return null;
+  const exact = CAR_CATALOG.some((brand) => brand.name.toLowerCase() === trimmed.toLowerCase());
+  return exact ? null : trimmed;
+}
+
+export function modelCountLabel(count: number): string {
+  return count === 1 ? "1 model" : `${count} models`;
 }
 
 export function isCatalogBrand(choice: string): boolean {
@@ -80,9 +152,14 @@ export function canSaveCar(draft: CarDraft): boolean {
   return carNameFromDraft(draft).length > 0;
 }
 
+/** Add car stays off until both a brand and a model are chosen. */
+export function canAddCar(draft: CarDraft): boolean {
+  return resolvedBrand(draft).length > 0 && resolvedModel(draft).length > 0;
+}
+
 export function addCarLabel(draft: CarDraft): string {
-  const name = carNameFromDraft(draft);
-  return name ? `Add ${name}` : "Add a car";
+  if (!canAddCar(draft)) return "Add car";
+  return `Add ${carNameFromDraft(draft)}`;
 }
 
 export function brandLabel(draft: CarDraft): string {
@@ -113,6 +190,32 @@ export function selectModel(draft: CarDraft, choice: string): CarDraft {
   };
 }
 
+export function lockCustomBrand(name: string): CarDraft {
+  return {
+    brandChoice: OTHER_CHOICE,
+    customBrand: name.trim().slice(0, 40),
+    modelChoice: "",
+    customModel: "",
+  };
+}
+
+function canonicalBrand(brand: string): string {
+  const trimmed = brand.trim().replace(/\s+/g, " ");
+  const alias = LEGACY_BRANDS[trimmed.toLowerCase()];
+  if (alias) return alias;
+  const known = CAR_CATALOG.find((item) => item.name.toLowerCase() === trimmed.toLowerCase());
+  return known?.name ?? trimmed;
+}
+
+function expandLegacyCarName(name: string): string {
+  const trimmed = name.trim().replace(/\s+/g, " ");
+  if (/^mercedes$/i.test(trimmed)) return "Mercedes-Benz";
+  if (/^mercedes\s+/i.test(trimmed) && !/^mercedes-benz\b/i.test(trimmed)) {
+    return `Mercedes-Benz ${trimmed.replace(/^mercedes\s+/i, "")}`;
+  }
+  return trimmed;
+}
+
 /** Build the stored car from a draft. Photo is omitted when cleared. Pack size is left untouched. */
 export function applyCarDraft(vehicle: Vehicle, draft: CarDraft, photo: string | null): Vehicle | null {
   const name = carNameFromDraft(draft);
@@ -134,7 +237,8 @@ export function draftFromVehicle(vehicle: { name: string; brand?: string; model?
 }
 
 function draftFromParts(brand: string, model: string): CarDraft {
-  const known = CAR_CATALOG.find((item) => item.name.toLowerCase() === brand.toLowerCase());
+  const canonical = canonicalBrand(brand);
+  const known = CAR_CATALOG.find((item) => item.name.toLowerCase() === canonical.toLowerCase());
   if (!known) {
     return {
       brandChoice: brand ? OTHER_CHOICE : "",
@@ -152,7 +256,7 @@ function draftFromParts(brand: string, model: string): CarDraft {
 }
 
 function draftFromName(name: string): CarDraft {
-  const trimmed = name.trim().replace(/\s+/g, " ");
+  const trimmed = expandLegacyCarName(name);
   if (!trimmed) return { ...EMPTY_CAR_DRAFT };
   for (const brand of CAR_CATALOG) {
     const model = brand.models.find((item) => item.toLowerCase() === trimmed.toLowerCase());
