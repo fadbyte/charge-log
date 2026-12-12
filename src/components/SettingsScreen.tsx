@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { applyCarDraft, type CarDraft } from "../cars";
 import { currencySymbol, parseNum, roundMoney } from "../format";
-import { CURRENCIES, type Settings, type Vehicle } from "../types";
+import { CURRENCIES, type Settings } from "../types";
+import { AddCarSheet, EditCarSheet } from "./CarSheets";
+import { CarThumb } from "./CarThumb";
 import { IconBack, IconChevronRight } from "./Icons";
 
 export function SettingsScreen({
@@ -25,20 +28,18 @@ export function SettingsScreen({
   onClear: () => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const focusId = useRef<string | null>(null);
   const [petrolText, setPetrolText] = useState(settings.petrolMonthly != null ? settings.petrolMonthly.toFixed(2) : "");
-  const several = settings.vehicles.length >= 2;
+  const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = settings.vehicles.find((vehicle) => vehicle.id === editingId) ?? null;
 
   useEffect(() => {
     setPetrolText(settings.petrolMonthly != null ? settings.petrolMonthly.toFixed(2) : "");
   }, [settings.petrolMonthly]);
 
   useEffect(() => {
-    if (!focusId.current) return;
-    const node = document.getElementById(`car-name-${focusId.current}`);
-    focusId.current = null;
-    node?.focus();
-  }, [settings.vehicles]);
+    if (editingId && !settings.vehicles.some((vehicle) => vehicle.id === editingId)) setEditingId(null);
+  }, [settings.vehicles, editingId]);
 
   function commitPetrol(raw: string) {
     if (!raw.trim()) {
@@ -53,21 +54,22 @@ export function SettingsScreen({
     onChange({ petrolMonthly: value === 0 ? null : roundMoney(value) });
   }
 
-  function updateVehicle(id: string, patch: Partial<Vehicle>) {
-    onChange({
-      vehicles: settings.vehicles.map((vehicle) => (vehicle.id === id ? { ...vehicle, ...patch } : vehicle)),
-    });
+  function addCar(draft: CarDraft, photo: string | null) {
+    const vehicle = applyCarDraft({ id: crypto.randomUUID(), name: "", batteryKwh: 60 }, draft, photo);
+    if (!vehicle) return;
+    onChange({ vehicles: [...settings.vehicles, vehicle] });
+    setAdding(false);
   }
 
-  function addCar() {
-    const id = crypto.randomUUID();
-    focusId.current = id;
-    const vehicle: Vehicle = {
-      id,
-      name: `Car ${settings.vehicles.length + 1}`,
-      batteryKwh: settings.batteryKwh,
-    };
-    onChange({ vehicles: [...settings.vehicles, vehicle] });
+  function saveCar(draft: CarDraft, photo: string | null, makePrimary: boolean) {
+    if (!editing) return;
+    const vehicle = applyCarDraft(editing, draft, photo);
+    if (!vehicle) return;
+    onChange({
+      vehicles: settings.vehicles.map((item) => (item.id === editing.id ? vehicle : item)),
+      ...(makePrimary ? { primaryVehicleId: editing.id } : {}),
+    });
+    setEditingId(null);
   }
 
   return (
@@ -82,22 +84,32 @@ export function SettingsScreen({
 
       <h2 className="section-header">Cars</h2>
       <section className="card group">
-        {settings.vehicles.map((vehicle) => (
-          <VehicleEditor
-            key={vehicle.id}
-            vehicle={vehicle}
-            several={several}
-            primary={vehicle.id === settings.primaryVehicleId}
-            onName={(name) => updateVehicle(vehicle.id, { name })}
-            onPrimary={() => onChange({ primaryVehicleId: vehicle.id })}
-            onRemove={() => onRemoveVehicle(vehicle.id)}
-          />
-        ))}
-        <button type="button" className="add-car" onClick={addCar}>
+        {settings.vehicles.map((vehicle) => {
+          const primary = vehicle.id === settings.primaryVehicleId;
+          return (
+            <button
+              type="button"
+              className="car-row"
+              key={vehicle.id}
+              onClick={() => setEditingId(vehicle.id)}
+              aria-label={primary ? `${vehicle.name}, primary car` : `Edit ${vehicle.name}`}
+            >
+              <CarThumb photo={vehicle.photoDataUrl} />
+              <span className="car-copy">
+                <span className="car-title">{vehicle.name}</span>
+                {primary && <span className="car-sub">Primary</span>}
+              </span>
+              <span className="car-chev" aria-hidden="true">
+                <IconChevronRight />
+              </span>
+            </button>
+          );
+        })}
+        <button type="button" className="add-car" onClick={() => setAdding(true)}>
           + Add a car
         </button>
       </section>
-      {!several && <p className="section-foot">Add a second car to compare them.</p>}
+      <p className="section-foot">Tap a car to edit its photo, model, or primary status.</p>
 
       <h2 className="section-header">Preferences</h2>
       <section className="card group">
@@ -172,61 +184,18 @@ export function SettingsScreen({
           ? "Nothing saved on this phone yet."
           : `${sessionCount} ${sessionCount === 1 ? "session" : "sessions"} on this phone. Import replaces them.`}
       </p>
-    </div>
-  );
-}
 
-function VehicleEditor({
-  vehicle,
-  several,
-  primary,
-  onName,
-  onPrimary,
-  onRemove,
-}: {
-  vehicle: Vehicle;
-  several: boolean;
-  primary: boolean;
-  onName: (name: string) => void;
-  onPrimary: () => void;
-  onRemove: () => void;
-}) {
-  const [name, setName] = useState(vehicle.name);
-
-  useEffect(() => {
-    setName(vehicle.name);
-  }, [vehicle.name]);
-
-  function commitName() {
-    const trimmed = name.trim().slice(0, 40);
-    if (!trimmed) {
-      setName(vehicle.name);
-      return;
-    }
-    if (trimmed !== vehicle.name) onName(trimmed);
-  }
-
-  return (
-    <div className="car-block">
-      <input
-        id={`car-name-${vehicle.id}`}
-        className="car-name"
-        aria-label={several ? `Name for ${vehicle.name}` : "Car name"}
-        value={name}
-        maxLength={40}
-        placeholder="Model Y"
-        onChange={(event) => setName(event.target.value)}
-        onBlur={commitName}
-      />
-      {several && (
-        <div className="car-actions">
-          <button type="button" className={primary ? "is-primary" : undefined} aria-pressed={primary} onClick={onPrimary}>
-            {primary ? "✓ Primary" : "Set as primary"}
-          </button>
-          <button type="button" className="danger" onClick={onRemove}>
-            Remove
-          </button>
-        </div>
+      {adding && <AddCarSheet onClose={() => setAdding(false)} onAdd={addCar} />}
+      {editing && (
+        <EditCarSheet
+          key={editing.id}
+          vehicle={editing}
+          primary={editing.id === settings.primaryVehicleId}
+          canRemove={settings.vehicles.length >= 2}
+          onClose={() => setEditingId(null)}
+          onSave={saveCar}
+          onRemove={() => onRemoveVehicle(editing.id)}
+        />
       )}
     </div>
   );

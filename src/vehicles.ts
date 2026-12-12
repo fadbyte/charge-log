@@ -29,6 +29,16 @@ export function resolveVehicle(session: Session, settings: Settings): Vehicle {
   return vehicles.find((vehicle) => vehicle.id === id) ?? primaryVehicle(settings);
 }
 
+/** The car that becomes primary after a removal. The following car takes over, wrapping to the first. */
+export function primaryAfterRemoval(vehicles: Vehicle[], removedId: string, primaryId: string): string {
+  const remaining = vehicles.filter((vehicle) => vehicle.id !== removedId);
+  if (remaining.length === 0) return primaryId;
+  if (primaryId !== removedId && remaining.some((vehicle) => vehicle.id === primaryId)) return primaryId;
+  const index = vehicles.findIndex((vehicle) => vehicle.id === removedId);
+  const following = vehicles.slice(index + 1).find((vehicle) => vehicle.id !== removedId);
+  return (following ?? remaining[0]).id;
+}
+
 export function defaultVehicleId(settings: Settings, session: Session | null): string {
   if (session) return resolveVehicleId(session, settings);
   const vehicles = listVehicles(settings);

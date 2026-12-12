@@ -144,7 +144,6 @@ export function missingHint(sessions: Session[], settings: Settings, cards: Insi
   const missing: string[] = [];
   const carsKnowDistance = cards.some((card) => card.id === "cars" && card.rows?.some((row) => row.note?.includes("/km")));
   if (!present.has("efficiency") && !carsKnowDistance) missing.push("odometer readings");
-  if (!present.has("loss")) missing.push("battery percent");
   if (!present.has("petrol") && !(settings.petrolMonthly != null && settings.petrolMonthly > 0)) {
     missing.push("a petrol figure in Settings");
   }

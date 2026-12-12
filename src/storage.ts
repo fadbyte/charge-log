@@ -53,16 +53,37 @@ function packSize(value: unknown, fallback: number): number {
   return Math.round(number * 10) / 10;
 }
 
+function optionalLabel(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim().slice(0, 40);
+  return trimmed || undefined;
+}
+
+/** Keep small image data URLs. Anything else is dropped so a bad value cannot bloat storage. */
+function optionalPhoto(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed.startsWith("data:image/") || trimmed.length > 180_000) return undefined;
+  return trimmed;
+}
+
 function normalizeVehicle(value: unknown, fallbackPack: number): Vehicle | null {
   if (!value || typeof value !== "object") return null;
   const row = value as Partial<Vehicle>;
   if (typeof row.id !== "string" || !row.id.trim()) return null;
   const name = typeof row.name === "string" ? row.name.trim().slice(0, 40) : "";
-  return {
+  const vehicle: Vehicle = {
     id: row.id.trim(),
     name: name || "Car",
     batteryKwh: packSize(row.batteryKwh, fallbackPack),
   };
+  const brand = optionalLabel(row.brand);
+  const model = optionalLabel(row.model);
+  const photoDataUrl = optionalPhoto(row.photoDataUrl);
+  if (brand) vehicle.brand = brand;
+  if (model) vehicle.model = model;
+  if (photoDataUrl) vehicle.photoDataUrl = photoDataUrl;
+  return vehicle;
 }
 
 export function normalizeSettings(value: unknown): Settings {
