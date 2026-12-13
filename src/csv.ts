@@ -18,6 +18,8 @@ const HEADER = [
   "vehicle",
   "charge_type",
   "cost_myr",
+  "start_soc",
+  "end_soc",
 ];
 
 function cell(value: string): string {
@@ -46,11 +48,13 @@ export function toCsv(sessions: Session[], vehicles: Vehicle[] = []): string {
         session.rate ?? "",
         session.durationMin ?? "",
         session.odometerKm ?? "",
-        session.batteryBefore ?? "",
-        session.batteryAfter ?? "",
+        session.startSoc ?? session.batteryBefore ?? "",
+        session.endSoc ?? session.batteryAfter ?? "",
         cell(vehicleName(session, vehicles)),
         session.chargeType ? session.chargeType.toUpperCase() : "",
         session.costMyr != null ? session.costMyr.toFixed(2) : "",
+        session.startSoc ?? session.batteryBefore ?? "",
+        session.endSoc ?? session.batteryAfter ?? "",
       ].join(","),
     );
   }
@@ -106,6 +110,7 @@ export function parseProviderName(raw: string): ProviderId | null {
   if (value === "sp" || value.includes("sp mobility") || value.includes("spmobility") || value.includes("sp group")) return "sp";
   if (value === "cdg" || value.includes("cdg") || value.includes("engie")) return "cdg";
   if (value === "volt" || value.includes("volt")) return "volt";
+  if (value === "home" || /\bhome\b/.test(value)) return "home";
   return "other";
 }
 
@@ -170,6 +175,8 @@ export function importCsv(text: string, existing: Vehicle[] = []): CsvImport {
   const odoCol = column(header, ["odometer_km", "odometer", "odo", "odo_km"]);
   const beforeCol = column(header, ["battery_before_pct", "battery_before", "soc_before"]);
   const afterCol = column(header, ["battery_after_pct", "battery_after", "soc_after"]);
+  const startCol = column(header, ["start_soc", "startsoc", "start_percent"]);
+  const endCol = column(header, ["end_soc", "endsoc", "end_percent"]);
   const vehicleCol = column(header, ["vehicle", "car", "vehicle_name"]);
   const typeCol = column(header, ["charge_type", "charger_type", "ac_dc", "type"]);
   const myrCol = column(header, ["cost_myr", "myr", "amount_myr"]);
@@ -186,6 +193,10 @@ export function importCsv(text: string, existing: Vehicle[] = []): CsvImport {
     if (!provider || cost == null || cost < 0 || !startedAt) continue;
     if (kwhRaw && (kwh == null || kwh < 0)) continue;
     const myr = optionalNumber(read(cells, myrCol));
+    const startSoc = optionalNumber(read(cells, startCol >= 0 ? startCol : beforeCol));
+    const endSoc = optionalNumber(read(cells, endCol >= 0 ? endCol : afterCol));
+    const batteryBefore = optionalNumber(read(cells, beforeCol)) ?? startSoc;
+    const batteryAfter = optionalNumber(read(cells, afterCol)) ?? endSoc;
     sessions.push({
       id: crypto.randomUUID(),
       provider,
@@ -196,8 +207,10 @@ export function importCsv(text: string, existing: Vehicle[] = []): CsvImport {
       rate: optionalNumber(read(cells, rateCol)),
       durationMin: optionalNumber(read(cells, durationCol)),
       odometerKm: optionalNumber(read(cells, odoCol)),
-      batteryBefore: optionalNumber(read(cells, beforeCol)),
-      batteryAfter: optionalNumber(read(cells, afterCol)),
+      batteryBefore,
+      batteryAfter,
+      startSoc: startSoc ?? batteryBefore,
+      endSoc: endSoc ?? batteryAfter,
       vehicleId: vehicleCol < 0 ? null : vehicleIdFor(read(cells, vehicleCol), existing, created),
       chargeType: parseChargeType(read(cells, typeCol)),
       costMyr: myr != null && myr > 0 ? roundMoney(myr) : null,

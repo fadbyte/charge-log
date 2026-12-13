@@ -1,4 +1,4 @@
-export const PROVIDER_IDS = ["tesla", "sp", "volt", "cdg", "other"] as const;
+export const PROVIDER_IDS = ["tesla", "sp", "volt", "cdg", "home", "other"] as const;
 
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
@@ -15,11 +15,12 @@ export const PROVIDERS: ProviderInfo[] = [
   { id: "sp", name: "SP Mobility", short: "SP Mobility", color: "#1F5AA6", onColor: "#FFFFFF" },
   { id: "volt", name: "Volt", short: "Volt", color: "#E2B043", onColor: "#1B1914" },
   { id: "cdg", name: "CDG Energy", short: "CDG", color: "#1F7A5C", onColor: "#FFFFFF" },
+  { id: "home", name: "Home", short: "Home", color: "#AF52DE", onColor: "#FFFFFF" },
   { id: "other", name: "Other", short: "Other", color: "#5C564E", onColor: "#FFFFFF" },
 ];
 
 export function providerById(id: ProviderId): ProviderInfo {
-  return PROVIDERS.find((provider) => provider.id === id) ?? PROVIDERS[4];
+  return PROVIDERS.find((provider) => provider.id === id) ?? PROVIDERS[PROVIDERS.length - 1];
 }
 
 /** Stable id for the car created from a pre-multi-car settings blob. */
@@ -56,6 +57,10 @@ export interface Session {
   odometerKm: number | null;
   batteryBefore: number | null;
   batteryAfter: number | null;
+  /** Start state of charge, 0–100. Mirrors batteryBefore when only one was saved. */
+  startSoc?: number | null;
+  /** End state of charge, 0–100. Mirrors batteryAfter when only one was saved. */
+  endSoc?: number | null;
   /** Null on sessions saved before multi-car. Those belong to the original car. */
   vehicleId: string | null;
   chargeType: ChargeType | null;
@@ -77,6 +82,10 @@ export interface Settings {
   /** Car that sessions with a null vehicleId belong to. */
   legacyVehicleId: string;
   lastVehicleId: string | null;
+  /** Singapore home electricity price in S$ per kWh. Blank until the first Home session. */
+  homeElectricityRate: number | null;
+  /** Gentle Home reminder when a charge is later than usual. On unless turned off. */
+  patternNudge: boolean;
 }
 
 export interface Database {
@@ -100,4 +109,6 @@ export const DEFAULT_SETTINGS: Settings = {
   primaryVehicleId: DEFAULT_VEHICLE.id,
   legacyVehicleId: DEFAULT_VEHICLE.id,
   lastVehicleId: null,
+  homeElectricityRate: null,
+  patternNudge: true,
 };

@@ -181,6 +181,16 @@ export function joinMeta(parts: ReadonlyArray<string | null | undefined | false>
   return metaSegments(parts).join(META_SEPARATOR);
 }
 
+/** 90 → "1h 30m", 60 → "1h 0m", 45 → "45m". Blank when there is no time. */
+export function formatHoursMinutes(minutes: number | null | undefined): string {
+  if (minutes == null || !Number.isFinite(minutes) || minutes <= 0) return "—";
+  const rounded = Math.round(minutes);
+  const hours = Math.floor(rounded / 60);
+  const mins = rounded % 60;
+  if (hours <= 0) return `${mins}m`;
+  return `${hours}h ${mins}m`;
+}
+
 /** Compact session length so a Recent row can keep duration on its second line. 24 → "24m". */
 export function formatDuration(minutes: number): string {
   const rounded = Math.round(minutes);

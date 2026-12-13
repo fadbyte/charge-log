@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { nudgeSettingsCopy } from "./nudge";
+import { applyTheme, readAppearance, resolveTheme, writeAppearance, type Appearance } from "./theme";
 import { applyCarDraft, type CarDraft } from "./cars";
 import { AddCarSheet, EditCarSheet } from "./components/CarSheets";
 import { ConfirmSheet } from "./components/ConfirmSheet";
@@ -11,7 +13,6 @@ import { applyCsvImport, toCsv } from "./csv";
 import { formatMoney } from "./format";
 import { applySample } from "./sample";
 import { isPersistent, loadDatabase, normalizeSettings, saveDatabase } from "./storage";
-import { buildInsights, missingHint } from "./stats";
 import { providerById, type Database, type Session, type Settings } from "./types";
 import { defaultVehicleId, needsCarSetup, primaryAfterRemoval, resolveVehicleId, withAddedCar } from "./vehicles";
 
@@ -37,7 +38,17 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [carSheet, setCarSheet] = useState<CarSheetState | null>(null);
+  const [appearance, setAppearance] = useState<Appearance>(() => readAppearance());
   const storageWarning = !isPersistent();
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => applyTheme(resolveTheme(appearance, media.matches));
+    apply();
+    if (appearance !== "system") return;
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [appearance]);
 
   useEffect(() => {
     const titles: Record<Screen["name"], string> = {
@@ -79,12 +90,16 @@ export default function App() {
     setScreen({ name: "settings", back });
   }
 
-  function saveSession(session: Session) {
+  function saveSession(session: Session, homeRate?: number | null) {
     const exists = database.sessions.some((item) => item.id === session.id);
     const sessions = exists
       ? database.sessions.map((item) => (item.id === session.id ? session : item))
       : [...database.sessions, session];
-    const settings = session.vehicleId ? { ...database.settings, lastVehicleId: session.vehicleId } : database.settings;
+    const settings = {
+      ...database.settings,
+      ...(session.vehicleId ? { lastVehicleId: session.vehicleId } : {}),
+      ...(homeRate != null && homeRate > 0 ? { homeElectricityRate: homeRate } : {}),
+    };
     persist({ ...database, sessions, settings });
     setScreen({ name: "home" });
     show("Saved");
@@ -258,8 +273,6 @@ export default function App() {
     });
   }
 
-  const insights = buildInsights(database.sessions, database.settings);
-  const hint = missingHint(database.sessions, database.settings, insights);
   const editing = screen.name === "form" ? database.sessions.find((session) => session.id === screen.id) ?? null : null;
   const editingCar =
     carSheet?.mode === "edit" ? database.settings.vehicles.find((vehicle) => vehicle.id === carSheet.id) ?? null : null;
@@ -285,7 +298,12 @@ export default function App() {
         />
       )}
       {screen.name === "insights" && (
-        <InsightsScreen cards={insights} hint={hint} onSettings={() => openSettings("insights")} />
+        <InsightsScreen
+          sessions={database.sessions}
+          settings={database.settings}
+          onAdd={openCharge}
+          onSettings={() => openSettings("insights")}
+        />
       )}
       {screen.name === "settings" && (
         <SettingsScreen
@@ -298,6 +316,12 @@ export default function App() {
           onImport={(file) => void importCsv(file)}
           onSample={loadSample}
           onClear={clearSessions}
+          appearance={appearance}
+          onAppearance={(next) => {
+            writeAppearance(next);
+            setAppearance(next);
+          }}
+          nudgeCopy={nudgeSettingsCopy(database.sessions)}
         />
       )}
       {screen.name === "form" && (
@@ -305,6 +329,7 @@ export default function App() {
           key={screen.id ?? "new"}
           session={screen.id ? editing : null}
           currency={database.settings.currency}
+          homeElectricityRate={database.settings.homeElectricityRate}
           vehicles={database.settings.vehicles}
           initialVehicleId={defaultVehicleId(database.settings, screen.id ? editing : null)}
           onClose={(dirty) => {
@@ -320,7 +345,7 @@ export default function App() {
               onConfirm: () => setScreen({ name: "home" }),
             });
           }}
-          onSave={saveSession}
+          onSave={(session, homeRate) => saveSession(session, homeRate)}
           onDelete={() => {
             if (screen.id) deleteSession(screen.id);
           }}

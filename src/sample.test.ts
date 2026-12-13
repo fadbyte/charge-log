@@ -13,6 +13,8 @@ function freshSettings(vehicles: Vehicle[] = []): Settings {
     primaryVehicleId: primary,
     legacyVehicleId: primary,
     lastVehicleId: null,
+    homeElectricityRate: null,
+    patternNudge: true,
   };
 }
 

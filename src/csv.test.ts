@@ -15,6 +15,8 @@ function freshSettings(vehicles: Vehicle[] = []): Settings {
     primaryVehicleId: primary,
     legacyVehicleId: primary,
     lastVehicleId: null,
+    homeElectricityRate: null,
+    patternNudge: true,
   };
 }
 
@@ -127,6 +129,37 @@ describe("csv", () => {
     expect(imported.settings.vehicles).toEqual([]);
     expect(imported.settings.primaryVehicleId).toBe("");
     expect(databaseFromUnknown(imported).settings.vehicles).toEqual([]);
+  });
+
+  it("round-trips Home, start and end percent, and an older battery column", () => {
+    const session: Session = {
+      ...sampleSessions()[0],
+      id: "home-1",
+      provider: "home",
+      location: "Home",
+      kwh: 12.5,
+      cost: 3.75,
+      startSoc: 20,
+      endSoc: 80,
+      batteryBefore: 20,
+      batteryAfter: 80,
+    };
+    const imported = sessionsFromCsv(toCsv([session]));
+    expect(imported[0].provider).toBe("home");
+    expect(imported[0].startSoc).toBe(20);
+    expect(imported[0].endSoc).toBe(80);
+    expect(imported[0].batteryBefore).toBe(20);
+    expect(imported[0].batteryAfter).toBe(80);
+
+    const legacy = [
+      "provider,started_at,kwh,cost,battery_before_pct,battery_after_pct",
+      "Home,2026-12-04T08:00:00+08:00,8,2.40,30,70",
+    ].join("\n");
+    const older = sessionsFromCsv(legacy);
+    expect(older[0].provider).toBe("home");
+    expect(older[0].startSoc).toBe(30);
+    expect(older[0].endSoc).toBe(70);
+    expect(older[0].kwh).toBe(8);
   });
 
   it("quotes locations that contain commas", () => {

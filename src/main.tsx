@@ -1,9 +1,11 @@
 import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { applyStoredAppearance } from "./theme";
 import { startServiceWorkerUpdates } from "./swUpdate";
 import "./styles.css";
 
+applyStoredAppearance();
 startServiceWorkerUpdates();
 
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
