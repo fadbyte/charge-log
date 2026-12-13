@@ -29,6 +29,8 @@ function settings(vehicles: Vehicle[], primary = vehicles[0]?.id ?? ""): Setting
     primaryVehicleId: primary,
     legacyVehicleId: primary,
     lastVehicleId: null,
+    homeElectricityRate: null,
+    patternNudge: true,
   };
 }
 

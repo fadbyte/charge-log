@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { buildPatternNudge, readNudgeDismissal, writeNudgeDismissal } from "../nudge";
 import {
   currencySymbol,
   formatDay,
@@ -14,7 +15,7 @@ import { buildHome } from "../stats";
 import { providerById, type Session, type Settings, type Vehicle } from "../types";
 import { hasRealCar, hasSeveralCars, listVehicles, primaryVehicle, resolveVehicle, resolveVehicleId } from "../vehicles";
 import { CarThumb } from "./CarThumb";
-import { IconCarPlus, IconChevronRight, IconGear } from "./Icons";
+import { IconCarPlus, IconChevronRight, IconClock, IconDismiss, IconGear } from "./Icons";
 import { SpendChart } from "./SpendChart";
 
 export function HomeScreen({
@@ -40,6 +41,7 @@ export function HomeScreen({
 }) {
   const [filter, setFilter] = useState("all");
   const [expanded, setExpanded] = useState(false);
+  const [dismissedNudge, setDismissedNudge] = useState<string | null>(() => readNudgeDismissal());
   const many = hasSeveralCars(settings);
   const vehicles = listVehicles(settings);
   const active = many && vehicles.some((vehicle) => vehicle.id === filter) ? filter : "all";
@@ -56,6 +58,7 @@ export function HomeScreen({
   const noSessions = sessions.length === 0;
   const primary = primaryVehicle(settings);
   const stepOne = noSessions && !hasRealCar(settings);
+  const nudge = buildPatternNudge(sessions, new Date(), settings.patternNudge !== false, dismissedNudge);
 
   return (
     <div className="page">
@@ -97,6 +100,31 @@ export function HomeScreen({
         )
       ) : (
         <>
+          {nudge && (
+            <section className="nudge" aria-label="Pattern nudge">
+              <span className="nudge-icon" aria-hidden="true">
+                <IconClock />
+              </span>
+              <span className="nudge-copy">
+                <span className="nudge-title">Time to charge?</span>
+                <span className="nudge-body">{nudge.body}</span>
+                <button type="button" className="nudge-link" onClick={onAdd}>
+                  Log charge
+                </button>
+              </span>
+              <button
+                type="button"
+                className="nudge-x"
+                aria-label="Dismiss"
+                onClick={() => {
+                  writeNudgeDismissal(nudge.latestStartedAt);
+                  setDismissedNudge(nudge.latestStartedAt);
+                }}
+              >
+                <IconDismiss />
+              </button>
+            </section>
+          )}
           <section className="hero-block" aria-label={model.eyebrow}>
             <p className="eyebrow">{model.eyebrow}</p>
             <p className="hero">

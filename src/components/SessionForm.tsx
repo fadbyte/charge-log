@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { formatPackKwh, usableBatteryKwh } from "../battery";
 import {
   chargeChoiceAfterPill,
   chargeChoiceAfterProvider,
@@ -7,9 +8,11 @@ import {
   type ChargeChoice,
 } from "../chargeChoice";
 import { currencySymbol, parseNum, roundMoney, singaporeDate, singaporeParts, singaporeTime, trimNumber } from "../format";
+import { costFromHomeRate, formatHomeRate, kwhFromSoc, locationForHome, parseHomeRate } from "../homeCharge";
+import { extractPdfText } from "../pdfText";
 import { fxNote, loadFx, readCachedFx, type FxQuote } from "../fx";
 import { readReceipt } from "../ocr";
-import type { ParsedReceipt } from "../parseReceipt";
+import { parseReceipt, type ParsedReceipt } from "../parseReceipt";
 import { PROVIDERS, type ChargeType, type EntryCurrency, type ProviderId, type Session, type Vehicle } from "../types";
 import { IconBack, IconCamera, IconChevron, IconChevronRight } from "./Icons";
 
@@ -27,8 +30,8 @@ interface FormState {
   duration: string;
   location: string;
   odometer: string;
-  batteryBefore: string;
-  batteryAfter: string;
+  startSoc: string;
+  endSoc: string;
 }
 
 type Note =
@@ -62,8 +65,8 @@ function blankForm(now: Date, vehicleId: string): FormState {
     duration: "",
     location: "",
     odometer: "",
-    batteryBefore: "",
-    batteryAfter: "",
+    startSoc: "",
+    endSoc: "",
   };
 }
 
@@ -84,9 +87,13 @@ function formFromSession(session: Session, vehicleId: string): FormState {
     duration: session.durationMin != null ? String(session.durationMin) : "",
     location: session.location,
     odometer: session.odometerKm != null ? trimNumber(session.odometerKm, 1) : "",
-    batteryBefore: session.batteryBefore != null ? trimNumber(session.batteryBefore, 0) : "",
-    batteryAfter: session.batteryAfter != null ? trimNumber(session.batteryAfter, 0) : "",
+    startSoc: socText(session.startSoc ?? session.batteryBefore),
+    endSoc: socText(session.endSoc ?? session.batteryAfter),
   };
+}
+
+function socText(value: number | null | undefined): string {
+  return value != null ? trimNumber(value, 1) : "";
 }
 
 function hasSignal(parsed: ParsedReceipt): boolean {
@@ -103,6 +110,7 @@ function hasSignal(parsed: ParsedReceipt): boolean {
 export function SessionForm({
   session,
   currency,
+  homeElectricityRate,
   vehicles,
   initialVehicleId,
   onClose,
@@ -111,10 +119,11 @@ export function SessionForm({
 }: {
   session: Session | null;
   currency: string;
+  homeElectricityRate: number | null;
   vehicles: Vehicle[];
   initialVehicleId: string;
   onClose: (dirty: boolean) => void;
-  onSave: (session: Session) => void;
+  onSave: (session: Session, homeRate?: number | null) => void;
   onDelete: () => void;
 }) {
   const [form, setForm] = useState<FormState>(() =>
@@ -122,9 +131,10 @@ export function SessionForm({
   );
   const [dirty, setDirty] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [more, setMore] = useState(() =>
-    Boolean(session && (session.odometerKm != null || session.batteryBefore != null || session.batteryAfter != null)),
-  );
+  const [more, setMore] = useState(() => Boolean(session && session.odometerKm != null));
+  const [rateOpen, setRateOpen] = useState(homeElectricityRate == null);
+  const [homeRateText, setHomeRateText] = useState(homeElectricityRate != null ? formatHomeRate(homeElectricityRate) : "");
+  const [pdfName, setPdfName] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [hot, setHot] = useState(false);
   const [fx, setFx] = useState<FxQuote>(() => readCachedFx());
@@ -134,6 +144,8 @@ export function SessionForm({
     text: "",
   });
   const rateTouched = useRef(session?.rate != null);
+  const kwhEdited = useRef(session?.kwh != null);
+  const costEdited = useRef(false);
   const chargeChoice = useRef<ChargeChoice>(initialChargeChoice());
   const sgdTouched = useRef(session?.costMyr != null);
   const sgdSnapshot = useRef<string | null>(null);
@@ -166,7 +178,9 @@ export function SessionForm({
 
   useEffect(() => {
     function onPaste(event: ClipboardEvent) {
-      const file = [...(event.clipboardData?.items ?? [])].find((item) => item.type.startsWith("image/"))?.getAsFile();
+      const file = [...(event.clipboardData?.items ?? [])]
+        .find((item) => item.type.startsWith("image/") || item.type === "application/pdf")
+        ?.getAsFile();
       if (!file) return;
       event.preventDefault();
       takeFileRef.current(file);
@@ -197,10 +211,47 @@ export function SessionForm({
     });
   }
 
+  function vehicleFor(vehicleId: string): Vehicle | null {
+    return vehicles.find((vehicle) => vehicle.id === vehicleId) ?? vehicles[0] ?? null;
+  }
+
+  function activeHomeRate(): number | null {
+    if (rateOpen) return parseHomeRate(homeRateText);
+    return homeElectricityRate;
+  }
+
+  function withHomeMath(next: FormState, source: "kwh" | "soc" | "rate" | "provider", rateOverride?: number | null): FormState {
+    if (next.provider !== "home" || next.money !== "SGD") return next;
+    const rate = rateOverride === undefined ? activeHomeRate() : rateOverride;
+    if (rate == null) return next;
+    if ((source === "soc" || source === "provider") && !kwhEdited.current) {
+      const start = parseNum(next.startSoc);
+      const end = parseNum(next.endSoc);
+      if (start != null && end != null) {
+        const estimated = kwhFromSoc(start, end, usableBatteryKwh(vehicleFor(next.vehicleId)));
+        if (estimated != null) next.kwh = trimNumber(estimated, 3);
+      }
+    }
+    const kwh = parseNum(next.kwh);
+    if (kwh == null || !(kwh > 0)) return next;
+    if (source !== "kwh" && costEdited.current) return next;
+    next.cost = costFromHomeRate(kwh, rate).toFixed(2);
+    if (!rateTouched.current) next.rate = trimNumber(rate, 3);
+    if (source === "kwh") costEdited.current = false;
+    return next;
+  }
+
   function updateAmounts(field: "kwh" | "cost", value: string) {
     mark(field);
+    if (field === "kwh") {
+      kwhEdited.current = value.trim() !== "";
+      costEdited.current = false;
+    } else {
+      costEdited.current = true;
+    }
     setForm((current) => {
       const next = { ...current, [field]: value };
+      if (field === "kwh" && current.provider === "home") return withHomeMath(next, "kwh");
       if (!rateTouched.current) {
         const kwhRaw = field === "kwh" ? value : current.kwh;
         const costRaw = field === "cost" ? value : current.cost;
@@ -292,7 +343,10 @@ export function SessionForm({
       if (parsed.provider && !skip.has("provider")) next.provider = parsed.provider;
       if (parsed.date && !skip.has("date")) next.date = parsed.date;
       if (parsed.time && !skip.has("time")) next.time = parsed.time;
-      if (parsed.kwh != null && !skip.has("kwh")) next.kwh = trimNumber(parsed.kwh, 4);
+      if (parsed.kwh != null && !skip.has("kwh")) {
+        next.kwh = trimNumber(parsed.kwh, 4);
+        kwhEdited.current = true;
+      }
       if (parsed.cost != null && !skip.has("cost")) {
         if (parsed.currency === "MYR") {
           next.money = "MYR";
@@ -344,11 +398,50 @@ export function SessionForm({
     }
   }
 
+  function isPdf(file: File): boolean {
+    return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+  }
+
+  async function takePdf(file: File) {
+    const run = ++runId.current;
+    setNote({ tone: "reading", text: "Reading the PDF…" });
+    try {
+      const text = await extractPdfText(new Uint8Array(await file.arrayBuffer()));
+      if (runId.current !== run) return;
+      if (!text.trim()) {
+        setNote({ tone: "warn", text: "This PDF doesn't include text I can read. Type the charge in below." });
+        return;
+      }
+      const parsed = parseReceipt(text);
+      if (runId.current !== run) return;
+      if (!hasSignal(parsed)) {
+        setNote({ tone: "warn", text: "I read the PDF, but couldn't find the amounts. Type them in below." });
+        return;
+      }
+      applyParsed(parsed);
+      setNote({ tone: "good", text: "Filled in what I could. Give it a quick check." });
+    } catch {
+      if (runId.current !== run) return;
+      setNote({ tone: "warn", text: "Couldn't read that PDF. Type the charge in below." });
+    }
+  }
+
   function takeFile(file: File) {
-    if (!file.type.startsWith("image/")) {
-      setNote({ tone: "warn", text: "That file isn't a photo. Type the session in below." });
+    if (isPdf(file)) {
+      setPreview((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return null;
+      });
+      setPdfName(file.name || "PDF");
+      setDirty(true);
+      void takePdf(file);
       return;
     }
+    if (!file.type.startsWith("image/")) {
+      setNote({ tone: "warn", text: "Use a photo or a PDF invoice, or type the charge in below." });
+      return;
+    }
+    setPdfName(null);
     setPreview((current) => {
       if (current) URL.revokeObjectURL(current);
       return URL.createObjectURL(file);
@@ -388,7 +481,7 @@ export function SessionForm({
       const odometer = parseNum(current.odometer);
       if (odometer == null || odometer < 0 || odometer > 2_000_000) next.odometer = "Kilometres, like 18420.";
     }
-    for (const key of ["batteryBefore", "batteryAfter"] as const) {
+    for (const key of ["startSoc", "endSoc"] as const) {
       if (!current[key].trim()) continue;
       const value = parseNum(current[key]);
       if (value == null || value < 0 || value > 100) next[key] = "Use a percent from 0 to 100.";
@@ -400,7 +493,7 @@ export function SessionForm({
     event.preventDefault();
     const nextErrors = validate(form);
     setErrors(nextErrors);
-    const first = ["provider", "date", "time", "kwh", "myr", "cost", "rate", "duration", "odometer", "batteryBefore", "batteryAfter"].find(
+    const first = ["provider", "date", "time", "kwh", "myr", "cost", "rate", "duration", "odometer", "startSoc", "endSoc"].find(
       (key) => nextErrors[key],
     );
     if (first) {
@@ -414,9 +507,10 @@ export function SessionForm({
     const rate = parseNum(form.rate);
     const duration = parseNum(form.duration);
     const odometer = parseNum(form.odometer);
-    const batteryBefore = parseNum(form.batteryBefore);
-    const batteryAfter = parseNum(form.batteryAfter);
+    const startSoc = form.startSoc.trim() ? parseNum(form.startSoc) : null;
+    const endSoc = form.endSoc.trim() ? parseNum(form.endSoc) : null;
     const now = new Date().toISOString();
+    const homeRate = form.provider === "home" ? (rateOpen ? parseHomeRate(homeRateText) : homeElectricityRate) : null;
     const vehicleId = vehicles.some((vehicle) => vehicle.id === form.vehicleId) ? form.vehicleId : (vehicles[0]?.id ?? null);
     onSave({
       id: session?.id ?? crypto.randomUUID(),
@@ -428,18 +522,20 @@ export function SessionForm({
       rate,
       durationMin: duration == null ? null : Math.round(duration),
       odometerKm: odometer,
-      batteryBefore,
-      batteryAfter,
+      batteryBefore: startSoc,
+      batteryAfter: endSoc,
+      startSoc,
+      endSoc,
       vehicleId,
       chargeType: form.chargeType,
       costMyr: myr == null ? null : roundMoney(myr),
       createdAt: session?.createdAt ?? now,
       updatedAt: now,
-    });
+    }, homeRate);
   }
 
-  const before = parseNum(form.batteryBefore);
-  const after = parseNum(form.batteryAfter);
+  const before = parseNum(form.startSoc);
+  const after = parseNum(form.endSoc);
   const soft = before != null && after != null && after < before ? "Battery after is lower than before. You can still save." : null;
   const symbol = currencySymbol(currency);
 
@@ -474,7 +570,7 @@ export function SessionForm({
           ref={fileRef}
           className="file-input"
           type="file"
-          accept="image/*"
+          accept="image/*,application/pdf"
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
@@ -485,13 +581,14 @@ export function SessionForm({
           <IconCamera />
         </span>
         <span className="scan-copy">
-          <span className="scan-title">Scan receipt photo</span>
+          <span className="scan-title">Upload receipt or PDF invoice</span>
           {note.tone !== "idle" && (
             <span className={note.tone === "warn" ? "note warn" : note.tone === "good" ? "note good" : "note"} aria-live="polite">
               {note.text}
             </span>
           )}
         </span>
+        {pdfName && <span className="scan-pdf">PDF</span>}
         {preview && <img className="scan-thumb" src={preview} alt="" />}
         {note.tone === "reading" && <span className="spinner" aria-hidden="true" />}
         <span className="scan-chevron" aria-hidden="true">
@@ -538,6 +635,21 @@ export function SessionForm({
                 style={selected ? { background: provider.color, color: provider.onColor } : undefined}
                 onClick={() => {
                   mark("provider");
+                  if (provider.id === "home") {
+                    chargeChoice.current = { chargeType: "ac", chosen: false, suggestedByTesla: false };
+                    setForm((current) =>
+                      withHomeMath(
+                        {
+                          ...current,
+                          provider: "home",
+                          chargeType: "ac",
+                          location: locationForHome(current.location),
+                        },
+                        "provider",
+                      ),
+                    );
+                    return;
+                  }
                   setForm((current) => {
                     const choice = chargeChoiceAfterProvider(
                       { ...chargeChoice.current, chargeType: current.chargeType },
@@ -558,6 +670,38 @@ export function SessionForm({
             {errors.provider}
           </p>
         )}
+        {form.provider === "home" &&
+          (rateOpen || homeElectricityRate == null ? (
+            <label className="home-rate">
+              <span>Home electricity rate (S$/kWh)</span>
+              <input
+                id="field-home-rate"
+                inputMode="decimal"
+                placeholder="e.g. 0.30"
+                value={homeRateText}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setHomeRateText(value);
+                  setDirty(true);
+                  costEdited.current = false;
+                  setForm((current) => withHomeMath(current, "rate", parseHomeRate(value)));
+                }}
+                onBlur={() => {
+                  if (parseHomeRate(homeRateText) != null && homeElectricityRate != null) setRateOpen(false);
+                }}
+              />
+            </label>
+          ) : (
+            <p className="home-rate-line">
+              <span>
+                Using your saved rate · S$
+                {formatHomeRate(parseHomeRate(homeRateText) ?? homeElectricityRate ?? 0)}/kWh ·
+              </span>
+              <button type="button" className="linkish" onClick={() => setRateOpen(true)}>
+                Edit
+              </button>
+            </p>
+          ))}
       </div>
 
       <h2 className="section-header">Cost & energy</h2>
@@ -716,9 +860,76 @@ export function SessionForm({
             setForm((current) => ({ ...current, location: value }));
           }}
         />
+        <Row
+          id="field-duration"
+          label="Duration"
+          value={form.duration}
+          suffix="min"
+          placeholder="30"
+          error={errors.duration}
+          onChange={(value) => {
+            mark("duration");
+            setForm((current) => ({ ...current, duration: value }));
+          }}
+        />
       </div>
 
-      <h2 className="section-header">Rate & minutes</h2>
+      <h2 className="section-header">
+        Battery % <span className="quiet-case">(optional)</span>
+      </h2>
+      <div className="card soc-card">
+        <div className="soc-pair">
+          <label>
+            Start
+            <span className="soc-field">
+              <input
+                id="field-startSoc"
+                inputMode="decimal"
+                autoComplete="off"
+                value={form.startSoc}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setDirty(true);
+                  setForm((current) => withHomeMath({ ...current, startSoc: value }, "soc"));
+                }}
+              />
+              <span>%</span>
+            </span>
+          </label>
+          <span className="soc-arrow" aria-hidden="true">
+            →
+          </span>
+          <label>
+            End
+            <span className="soc-field">
+              <input
+                id="field-endSoc"
+                inputMode="decimal"
+                autoComplete="off"
+                value={form.endSoc}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setDirty(true);
+                  setForm((current) => withHomeMath({ ...current, endSoc: value }, "soc"));
+                }}
+              />
+              <span>%</span>
+            </span>
+          </label>
+        </div>
+        {(errors.startSoc || errors.endSoc) && (
+          <p className="form-error" role="alert">
+            {errors.startSoc || errors.endSoc}
+          </p>
+        )}
+        {soft && <p className="soft">{soft}</p>}
+        <p className="soc-cap">
+          Auto-calculates charge efficiency ({vehicleFor(form.vehicleId)?.name?.trim() || "Car"} ·{" "}
+          {formatPackKwh(usableBatteryKwh(vehicleFor(form.vehicleId)))} kWh)
+        </p>
+      </div>
+
+      <h2 className="section-header">Rate</h2>
       <div className="card group">
         <Row
           id="field-rate"
@@ -732,61 +943,23 @@ export function SessionForm({
             setForm((current) => ({ ...current, rate: value }));
           }}
         />
-        <Row
-          id="field-duration"
-          label="Minutes"
-          value={form.duration}
-          placeholder="30"
-          error={errors.duration}
-          onChange={(value) => {
-            mark("duration");
-            setForm((current) => ({ ...current, duration: value }));
-          }}
-        />
         <button type="button" className="disclosure" aria-expanded={more} onClick={() => setMore((value) => !value)}>
-          Odometer and battery
+          Odometer
           <IconChevron direction={more ? "up" : "down"} />
         </button>
         {more && (
-          <>
-            <Row
-              id="field-odometer"
-              label="Odometer"
-              value={form.odometer}
-              suffix="km"
-              placeholder="Optional"
-              error={errors.odometer}
-              onChange={(value) => {
-                setDirty(true);
-                setForm((current) => ({ ...current, odometer: value }));
-              }}
-            />
-            <Row
-              id="field-batteryBefore"
-              label="Battery before"
-              value={form.batteryBefore}
-              suffix="%"
-              placeholder="Optional"
-              error={errors.batteryBefore}
-              onChange={(value) => {
-                setDirty(true);
-                setForm((current) => ({ ...current, batteryBefore: value }));
-              }}
-            />
-            <Row
-              id="field-batteryAfter"
-              label="Battery after"
-              value={form.batteryAfter}
-              suffix="%"
-              placeholder="Optional"
-              error={errors.batteryAfter}
-              onChange={(value) => {
-                setDirty(true);
-                setForm((current) => ({ ...current, batteryAfter: value }));
-              }}
-            />
-            {soft && <p className="soft">{soft}</p>}
-          </>
+          <Row
+            id="field-odometer"
+            label="Odometer"
+            value={form.odometer}
+            suffix="km"
+            placeholder="Optional"
+            error={errors.odometer}
+            onChange={(value) => {
+              setDirty(true);
+              setForm((current) => ({ ...current, odometer: value }));
+            }}
+          />
         )}
       </div>
 

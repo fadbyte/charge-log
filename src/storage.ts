@@ -45,6 +45,8 @@ function freshSettings(): Settings {
     primaryVehicleId: "",
     legacyVehicleId: "",
     lastVehicleId: null,
+    homeElectricityRate: null,
+    patternNudge: true,
   };
 }
 
@@ -128,6 +130,7 @@ export function normalizeSettings(value: unknown): Settings {
       ? row.lastVehicleId
       : null;
   const primary = vehicles.find((vehicle) => vehicle.id === primaryVehicleId);
+  const rate = finite(row.homeElectricityRate);
   return {
     batteryKwh: primary?.batteryKwh ?? battery,
     currency,
@@ -136,11 +139,19 @@ export function normalizeSettings(value: unknown): Settings {
     primaryVehicleId,
     legacyVehicleId,
     lastVehicleId,
+    homeElectricityRate: rate != null && rate > 0 && rate <= 5 ? Math.round(rate * 1000) / 1000 : null,
+    patternNudge: row.patternNudge === false ? false : true,
   };
 }
 
 function chargeType(value: unknown): ChargeType | null {
   return value === "ac" || value === "dc" ? value : null;
+}
+
+function soc(value: unknown): number | null {
+  const number = finite(value);
+  if (number == null || number < 0 || number > 100) return null;
+  return Math.round(number * 10) / 10;
 }
 
 function normalizeSession(value: unknown): Session | null {
@@ -158,6 +169,10 @@ function normalizeSession(value: unknown): Session | null {
     kwh = parsed;
   }
   const myr = finite(row.costMyr);
+  const batteryBefore = soc(row.batteryBefore);
+  const batteryAfter = soc(row.batteryAfter);
+  const startSoc = soc(row.startSoc) ?? batteryBefore;
+  const endSoc = soc(row.endSoc) ?? batteryAfter;
   return {
     id: row.id,
     provider: row.provider,
@@ -168,8 +183,10 @@ function normalizeSession(value: unknown): Session | null {
     rate: finite(row.rate),
     durationMin: finite(row.durationMin),
     odometerKm: finite(row.odometerKm),
-    batteryBefore: finite(row.batteryBefore),
-    batteryAfter: finite(row.batteryAfter),
+    batteryBefore: batteryBefore ?? startSoc,
+    batteryAfter: batteryAfter ?? endSoc,
+    startSoc,
+    endSoc,
     vehicleId: typeof row.vehicleId === "string" && row.vehicleId ? row.vehicleId : null,
     chargeType: chargeType(row.chargeType),
     costMyr: myr != null && myr > 0 ? Math.round(myr * 100) / 100 : null,

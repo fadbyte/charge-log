@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { applyCarDraft, type CarDraft } from "../cars";
 import { currencySymbol, parseNum, roundMoney } from "../format";
+import { formatHomeRate, parseHomeRate } from "../homeCharge";
+import type { Appearance } from "../theme";
 import { CURRENCIES, type Settings } from "../types";
 import { withAddedCar } from "../vehicles";
 import { AddCarSheet, EditCarSheet } from "./CarSheets";
@@ -17,6 +19,9 @@ export function SettingsScreen({
   onImport,
   onSample,
   onClear,
+  appearance,
+  onAppearance,
+  nudgeCopy,
 }: {
   settings: Settings;
   sessionCount: number;
@@ -27,9 +32,13 @@ export function SettingsScreen({
   onImport: (file: File) => void;
   onSample: () => void;
   onClear: () => void;
+  appearance: Appearance;
+  onAppearance: (appearance: Appearance) => void;
+  nudgeCopy: string;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [petrolText, setPetrolText] = useState(settings.petrolMonthly != null ? settings.petrolMonthly.toFixed(2) : "");
+  const [rateText, setRateText] = useState(settings.homeElectricityRate != null ? formatHomeRate(settings.homeElectricityRate) : "");
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = settings.vehicles.find((vehicle) => vehicle.id === editingId) ?? null;
@@ -39,8 +48,25 @@ export function SettingsScreen({
   }, [settings.petrolMonthly]);
 
   useEffect(() => {
+    setRateText(settings.homeElectricityRate != null ? formatHomeRate(settings.homeElectricityRate) : "");
+  }, [settings.homeElectricityRate]);
+
+  useEffect(() => {
     if (editingId && !settings.vehicles.some((vehicle) => vehicle.id === editingId)) setEditingId(null);
   }, [settings.vehicles, editingId]);
+
+  function commitRate(raw: string) {
+    if (!raw.trim()) {
+      onChange({ homeElectricityRate: null });
+      return;
+    }
+    const value = parseHomeRate(raw);
+    if (value == null) {
+      setRateText(settings.homeElectricityRate != null ? formatHomeRate(settings.homeElectricityRate) : "");
+      return;
+    }
+    onChange({ homeElectricityRate: value });
+  }
 
   function commitPetrol(raw: string) {
     if (!raw.trim()) {
@@ -123,6 +149,50 @@ export function SettingsScreen({
       </section>
       <p className="section-foot">Tap a car to edit its photo, model, or primary status.</p>
 
+      <h2 className="section-header">Appearance</h2>
+      <div className="ios-segment" role="group" aria-label="Appearance">
+        {(
+          [
+            ["system", "System"],
+            ["light", "Light"],
+            ["dark", "Dark"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className={appearance === value ? "on" : undefined}
+            aria-pressed={appearance === value}
+            onClick={() => onAppearance(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="section-foot">System follows your phone's Light or Dark setting.</p>
+
+      <h2 className="section-header">Reminders</h2>
+      <section className="card group">
+        <div className="inset-row toggle-row">
+          <span className="row-label" id="pattern-nudge-label">
+            Pattern nudge
+          </span>
+          <span className="row-control">
+            <button
+              type="button"
+              className={settings.patternNudge ? "toggle on" : "toggle"}
+              role="switch"
+              aria-checked={settings.patternNudge}
+              aria-labelledby="pattern-nudge-label"
+              onClick={() => onChange({ patternNudge: !settings.patternNudge })}
+            >
+              <span className="knob" />
+            </button>
+          </span>
+        </div>
+      </section>
+      <p className="section-foot">{nudgeCopy}</p>
+
       <h2 className="section-header">Preferences</h2>
       <section className="card group">
         <label className="inset-row">
@@ -142,6 +212,21 @@ export function SettingsScreen({
             <span className="select-chevron" aria-hidden="true">
               <IconChevronRight />
             </span>
+          </span>
+        </label>
+        <label className="inset-row">
+          <span className="row-label">Home electricity rate</span>
+          <span className="row-control">
+            <span className="affix">S$</span>
+            <input
+              aria-label="Home electricity rate"
+              inputMode="decimal"
+              placeholder="0.30"
+              value={rateText}
+              onChange={(event) => setRateText(event.target.value)}
+              onBlur={() => commitRate(rateText)}
+            />
+            <span className="affix">/kWh</span>
           </span>
         </label>
       </section>
