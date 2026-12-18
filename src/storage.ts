@@ -10,6 +10,7 @@ import {
   type Settings,
   type Vehicle,
 } from "./types";
+import { normalizeCustomProviders, sessionProviderName } from "./providers";
 import { isUntouchedPlaceholder } from "./vehicles";
 
 const KEY = "charge-log.v1";
@@ -47,6 +48,7 @@ function freshSettings(): Settings {
     lastVehicleId: null,
     homeElectricityRate: null,
     patternNudge: true,
+    customProviders: [],
   };
 }
 
@@ -141,6 +143,7 @@ export function normalizeSettings(value: unknown): Settings {
     lastVehicleId,
     homeElectricityRate: rate != null && rate > 0 && rate <= 5 ? Math.round(rate * 1000) / 1000 : null,
     patternNudge: row.patternNudge === false ? false : true,
+    customProviders: normalizeCustomProviders(row.customProviders),
   };
 }
 
@@ -190,6 +193,10 @@ function normalizeSession(value: unknown): Session | null {
     vehicleId: typeof row.vehicleId === "string" && row.vehicleId ? row.vehicleId : null,
     chargeType: chargeType(row.chargeType),
     costMyr: myr != null && myr > 0 ? Math.round(myr * 100) / 100 : null,
+    providerName: sessionProviderName({
+      provider: row.provider,
+      providerName: typeof row.providerName === "string" ? row.providerName : null,
+    }),
     createdAt: typeof row.createdAt === "string" ? row.createdAt : row.startedAt,
     updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : row.startedAt,
   };

@@ -66,6 +66,8 @@ export interface Session {
   chargeType: ChargeType | null;
   /** Ringgit paid, when this session was entered in MYR. */
   costMyr: number | null;
+  /** Custom provider name when provider is Other. Absent on legacy Other sessions. */
+  providerName?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -86,6 +88,8 @@ export interface Settings {
   homeElectricityRate: number | null;
   /** Gentle Home reminder when a charge is later than usual. On unless turned off. */
   patternNudge: boolean;
+  /** Providers added with + Add. Built-in names are not listed here. */
+  customProviders: string[];
 }
 
 export interface Database {
@@ -111,4 +115,5 @@ export const DEFAULT_SETTINGS: Settings = {
   lastVehicleId: null,
   homeElectricityRate: null,
   patternNudge: true,
+  customProviders: [],
 };

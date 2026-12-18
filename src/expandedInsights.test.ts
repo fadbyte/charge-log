@@ -79,9 +79,9 @@ describe("expanded insights", () => {
     expect(cards.spend.amount).toBe("36.00");
     expect(cards.spend.subline).toBe("All time · 3 sessions · S$0.720/kWh avg");
     expect(cards.spend.rows.map((row) => [row.name, row.spend, row.meta])).toEqual([
-      ["Tesla Supercharger", "S$28.00", "1 session · S$0.700/kWh"],
-      ["SP Mobility", "S$5.00", "1 session"],
-      ["Home", "S$3.00", "1 session · S$0.300/kWh"],
+      ["Tesla Supercharger", "S$28.00", "1 DC · 0 AC · S$0.700/kWh"],
+      ["SP Mobility", "S$5.00", "0 DC · 1 AC"],
+      ["Home", "S$3.00", "0 DC · 1 AC · S$0.300/kWh"],
     ]);
     expect(cards.spend.rows[0].width).toBe(100);
     expect(cards.spend.rows[2].color).toBe("#AF52DE");
@@ -89,8 +89,8 @@ describe("expanded insights", () => {
 
   it("compares fast DC and slow AC across every provider", () => {
     expect(cards.acdc.dc).toEqual({ spend: "S$28.00", time: "30m", sessions: "1", speed: "80.0 kW" });
-    expect(cards.acdc.ac).toEqual({ spend: "S$3.00", time: "3h 0m", sessions: "1", speed: "3.3 kW" });
-    expect(cards.acdc.footer).toBe("All time · DC is 90% of spend in 14% of charging time.");
+    expect(cards.acdc.ac).toEqual({ spend: "S$8.00", time: "3h 0m", sessions: "2", speed: "3.3 kW" });
+    expect(cards.acdc.footer).toBe("All time · DC is 78% of spend in 14% of charging time.");
     expect(acdcFooter(20, 0, 10, 0)).toBe("All time · Every tagged session was fast DC.");
     expect(acdcFooter(0, 12, 0, 40)).toBe("All time · Every tagged session was slow AC.");
     expect(acdcFooter(20, 10, 0, 0)).toBe("All time · DC is 67% of spend.");

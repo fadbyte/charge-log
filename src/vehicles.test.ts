@@ -31,6 +31,7 @@ function settings(vehicles: Vehicle[], primary = vehicles[0]?.id ?? ""): Setting
     lastVehicleId: null,
     homeElectricityRate: null,
     patternNudge: true,
+    customProviders: [],
   };
 }
 
