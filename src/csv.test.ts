@@ -17,6 +17,7 @@ function freshSettings(vehicles: Vehicle[] = []): Settings {
     lastVehicleId: null,
     homeElectricityRate: null,
     patternNudge: true,
+    customProviders: [],
   };
 }
 

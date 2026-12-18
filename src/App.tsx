@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { nudgeSettingsCopy } from "./nudge";
 import { applyTheme, readAppearance, resolveTheme, writeAppearance, type Appearance } from "./theme";
 import { applyCarDraft, type CarDraft } from "./cars";
@@ -13,6 +13,7 @@ import { applyCsvImport, toCsv } from "./csv";
 import { formatMoney } from "./format";
 import { applySample } from "./sample";
 import { isPersistent, loadDatabase, normalizeSettings, saveDatabase } from "./storage";
+import { withCustomProvider } from "./providers";
 import { providerById, type Database, type Session, type Settings } from "./types";
 import { defaultVehicleId, needsCarSetup, primaryAfterRemoval, resolveVehicleId, withAddedCar } from "./vehicles";
 
@@ -34,6 +35,8 @@ interface ConfirmState {
 
 export default function App() {
   const [database, setDatabase] = useState<Database>(() => loadDatabase());
+  const databaseRef = useRef(database);
+  databaseRef.current = database;
   const [screen, setScreen] = useState<Screen>({ name: "home" });
   const [toast, setToast] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
@@ -68,8 +71,16 @@ export default function App() {
   }, [toast]);
 
   function persist(next: Database) {
+    databaseRef.current = next;
     setDatabase(next);
     saveDatabase(next);
+  }
+
+  function rememberProvider(name: string) {
+    const current = databaseRef.current;
+    const next = withCustomProvider(current.settings, name);
+    if (next.settings === current.settings) return;
+    persist({ ...current, settings: next.settings });
   }
 
   function ask(request: ConfirmState) {
@@ -91,16 +102,18 @@ export default function App() {
   }
 
   function saveSession(session: Session, homeRate?: number | null) {
-    const exists = database.sessions.some((item) => item.id === session.id);
+    const current = databaseRef.current;
+    const exists = current.sessions.some((item) => item.id === session.id);
     const sessions = exists
-      ? database.sessions.map((item) => (item.id === session.id ? session : item))
-      : [...database.sessions, session];
-    const settings = {
-      ...database.settings,
+      ? current.sessions.map((item) => (item.id === session.id ? session : item))
+      : [...current.sessions, session];
+    let settings = {
+      ...current.settings,
       ...(session.vehicleId ? { lastVehicleId: session.vehicleId } : {}),
       ...(homeRate != null && homeRate > 0 ? { homeElectricityRate: homeRate } : {}),
     };
-    persist({ ...database, sessions, settings });
+    if (session.providerName) settings = withCustomProvider(settings, session.providerName).settings;
+    persist({ ...current, sessions, settings });
     setScreen({ name: "home" });
     show("Saved");
   }
@@ -331,7 +344,9 @@ export default function App() {
           currency={database.settings.currency}
           homeElectricityRate={database.settings.homeElectricityRate}
           vehicles={database.settings.vehicles}
+          customProviders={database.settings.customProviders}
           initialVehicleId={defaultVehicleId(database.settings, screen.id ? editing : null)}
+          onRememberProvider={rememberProvider}
           onClose={(dirty) => {
             if (!dirty) {
               setScreen({ name: "home" });

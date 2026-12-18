@@ -7,6 +7,7 @@ import {
   formatKwh,
   formatMoney,
   formatRate,
+  joinMeta,
   knownEnergy,
   longMonth,
   monthKey,
@@ -16,7 +17,19 @@ import {
   sumMoney,
 } from "./format";
 import { meanGapDays } from "./pattern";
-import { providerById, PROVIDERS, type Session, type Settings } from "./types";
+import {
+  brandSpend,
+  cheapestCharger,
+  mostFrequentPlace,
+  OTHER_BRAND_COLOR,
+  placeTitle,
+  resolvedPower,
+  shortName,
+  spendShares,
+  splitByPower,
+} from "./places";
+import { brandLabel, sessionProviderName } from "./providers";
+import { providerById, type Session, type Settings } from "./types";
 import { primaryVehicle, resolveVehicle } from "./vehicles";
 
 export interface SpendRow {
@@ -27,6 +40,28 @@ export interface SpendRow {
   meta: string;
   /** Share of the largest provider, 0–100. */
   width: number;
+  /** Share of this provider's own spend, 0–100. */
+  dcShare: number;
+  acShare: number;
+}
+
+export interface BrandSlice {
+  id: string;
+  name: string;
+  color: string;
+  /** Share of that column's spend, 0–100. */
+  share: number;
+}
+
+export interface PlaceRow {
+  label: string;
+  primary: string;
+  secondary: string;
+  tertiary: string | null;
+  shortName: string;
+  brand: string;
+  address: string;
+  ariaLabel: string;
 }
 
 export interface PowerColumn {
@@ -48,6 +83,14 @@ export interface ExpandedInsights {
     dc: PowerColumn;
     ac: PowerColumn;
     footer: string;
+    split: { dcShare: number; acShare: number; dcText: string; acText: string };
+    dcBrands: BrandSlice[];
+    acBrands: BrandSlice[];
+  };
+  places: {
+    frequent: PlaceRow | null;
+    cheapest: PlaceRow | null;
+    expensive: PlaceRow | null;
   };
   habits: {
     between: string;
@@ -90,6 +133,11 @@ export function buildExpandedInsights(sessions: Session[], settings: Settings, n
     spend: spendBlock(sessions, settings.currency),
     acdc: acdcBlock(sessions, settings.currency),
     habits: habitsBlock(sessions),
+    places: {
+      frequent: frequentPlace(sessions),
+      cheapest: cheapestPlace(sessions, settings.currency),
+      expensive: expensivePlace(sessions, settings.currency, now),
+    },
     highlights: highlightsBlock(sessions, settings, now),
   };
 }
@@ -101,13 +149,8 @@ function spendBlock(sessions: Session[], currency: string): ExpandedInsights["sp
   const kwh = totalKwh(sessions);
   const average = kwh > 0 ? `${formatRate(total / kwh, currency)}/kWh avg` : null;
   const subline = ["All time", sessionCount(sessions.length), average].filter(Boolean).join(" · ");
-  const grouped = PROVIDERS.map((provider) => {
-    const mine = sessions.filter((session) => session.provider === provider.id);
-    const spend = totalCost(mine);
-    const energy = totalKwh(mine);
-    return { provider, mine, spend, energy };
-  }).filter((row) => row.mine.length > 0);
-  grouped.sort((a, b) => b.spend - a.spend || a.provider.name.localeCompare(b.provider.name));
+  const grouped = groupProviders(sessions);
+  grouped.sort((a, b) => b.spend - a.spend || a.name.localeCompare(b.name));
   const max = grouped.reduce((peak, row) => Math.max(peak, row.spend), 0);
   return {
     total: money,
@@ -116,28 +159,88 @@ function spendBlock(sessions: Session[], currency: string): ExpandedInsights["sp
     subline,
     rows: grouped.map((row) => {
       const rate = row.energy > 0 ? `${formatRate(row.spend / row.energy, currency)}/kWh` : null;
+      const dcCount = row.mine.filter((session) => resolvedPower(session) === "dc").length;
+      const acCount = row.mine.length - dcCount;
+      const shares = spendShares(row.dcSpend, row.acSpend);
       return {
-        id: row.provider.id,
-        name: row.provider.name,
-        color: providerById(row.provider.id).color,
+        id: row.id,
+        name: row.name,
+        color: row.color,
         spend: formatMoney(row.spend, currency),
-        meta: [sessionCount(row.mine.length), rate].filter(Boolean).join(" · "),
+        meta: joinMeta([`${dcCount} DC · ${acCount} AC`, rate]),
         width: max > 0 ? (row.spend / max) * 100 : 0,
+        dcShare: shares.dc,
+        acShare: shares.ac,
       };
     }),
   };
 }
 
+function groupProviders(sessions: Session[]): Array<{
+  id: string;
+  name: string;
+  color: string;
+  mine: Session[];
+  spend: number;
+  energy: number;
+  dcSpend: number;
+  acSpend: number;
+}> {
+  const grouped = new Map<string, Session[]>();
+  for (const session of sessions) {
+    const custom = sessionProviderName(session);
+    const id = custom ? `custom:${custom.toLowerCase()}` : session.provider;
+    const list = grouped.get(id) ?? [];
+    list.push(session);
+    grouped.set(id, list);
+  }
+  return [...grouped.entries()].map(([id, mine]) => {
+    const custom = sessionProviderName(mine[0]);
+    const dc = mine.filter((session) => resolvedPower(session) === "dc");
+    const ac = mine.filter((session) => resolvedPower(session) === "ac");
+    return {
+      id,
+      name: custom ?? providerById(mine[0].provider).name,
+      color: custom ? OTHER_BRAND_COLOR : providerById(mine[0].provider).color,
+      mine,
+      spend: totalCost(mine),
+      energy: totalKwh(mine),
+      dcSpend: totalCost(dc),
+      acSpend: totalCost(ac),
+    };
+  });
+}
+
 function acdcBlock(sessions: Session[], currency: string): ExpandedInsights["acdc"] {
-  const dc = sessions.filter((session) => session.chargeType === "dc");
-  const ac = sessions.filter((session) => session.chargeType === "ac");
+  const { dc, ac } = splitByPower(sessions);
   const dcMinutes = sumMinutes(dc);
   const acMinutes = sumMinutes(ac);
+  const dcSpend = totalCost(dc);
+  const acSpend = totalCost(ac);
+  const shares = spendShares(dcSpend, acSpend);
   return {
     dc: column(dc, currency, dcMinutes),
     ac: column(ac, currency, acMinutes),
-    footer: acdcFooter(totalCost(dc), totalCost(ac), dcMinutes, acMinutes),
+    footer: acdcFooter(dcSpend, acSpend, dcMinutes, acMinutes),
+    split: {
+      dcShare: shares.dc,
+      acShare: shares.ac,
+      dcText: `DC ${formatMoney(dcSpend, currency)} · ${shares.dc}%`,
+      acText: `AC ${formatMoney(acSpend, currency)} · ${shares.ac}%`,
+    },
+    dcBrands: brandSlices(brandSpend(dc)),
+    acBrands: brandSlices(brandSpend(ac)),
   };
+}
+
+function brandSlices(rows: ReturnType<typeof brandSpend>): BrandSlice[] {
+  const total = rows.reduce((sum, row) => sum + row.spend, 0);
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    color: row.color,
+    share: total > 0 ? (row.spend / total) * 100 : 0,
+  }));
 }
 
 function column(sessions: Session[], currency: string, minutes: number): PowerColumn {
@@ -186,27 +289,86 @@ export function acdcFooter(dcSpend: number, acSpend: number, dcMinutes: number, 
 function habitsBlock(sessions: Session[]): ExpandedInsights["habits"] {
   const gap = sessions.length >= 2 ? meanGapDays(sessions) : null;
   const minutes = sumMinutes(sessions);
-  const counts = new Map<string, number>();
-  for (const session of sessions) {
-    const location = session.location.trim();
-    if (!location) continue;
-    counts.set(location, (counts.get(location) ?? 0) + 1);
-  }
-  const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const top = ranked[0];
+  const top = mostFrequentPlace(sessions);
   return {
     between: gap == null ? "—" : `Every ${gap.toFixed(1)} days`,
     charging: formatHoursMinutes(minutes > 0 ? minutes : null),
-    charger: top ? top[0] : null,
-    visits: top ? `${top[1]} ${top[1] === 1 ? "visit" : "visits"}` : null,
+    charger: top ? top.location : null,
+    visits: top ? visitLabel(top.visits) : null,
   };
 }
 
+function visitLabel(count: number): string {
+  return `${count} ${count === 1 ? "visit" : "visits"}`;
+}
+
+function frequentPlace(sessions: Session[]): PlaceRow | null {
+  const place = mostFrequentPlace(sessions);
+  if (!place) return null;
+  const visits = visitLabel(place.visits);
+  return {
+    label: "Most frequent",
+    primary: place.shortName,
+    secondary: `${place.brand} · ${visits}`,
+    tertiary: null,
+    shortName: place.shortName,
+    brand: place.brand,
+    address: place.location,
+    ariaLabel: `Most frequent, ${place.shortName}, ${place.brand}, ${visits}`,
+  };
+}
+
+function cheapestPlace(sessions: Session[], currency: string): PlaceRow | null {
+  const place = cheapestCharger(sessions);
+  if (!place) return null;
+  const count = sessionCount(place.sessions);
+  const primary = `${formatRate(place.rate, currency)}/kWh`;
+  const secondary = joinMeta([place.shortName.toLowerCase() === place.brand.toLowerCase() ? null : place.shortName, place.brand, count]);
+  return {
+    label: "Cheapest charger",
+    primary,
+    secondary,
+    tertiary: null,
+    shortName: place.shortName,
+    brand: place.brand,
+    address: place.location,
+    ariaLabel: `Cheapest charger, ${primary}, ${secondary}`,
+  };
+}
+
+function expensivePlace(sessions: Session[], currency: string, now: Date): PlaceRow | null {
+  const session = mostExpensive(sessions);
+  if (!session) return null;
+  const brand = brandLabel(session);
+  const address = session.location.trim();
+  const name = placeTitle(address, brand);
+  const energy = knownEnergy(session.kwh);
+  const primary = formatMoney(session.cost, currency);
+  const secondary = name.toLowerCase() === brand.toLowerCase() ? brand : `${name} · ${brand}`;
+  const tertiary = joinMeta([energy != null ? formatKwh(energy) : null, formatDay(session.startedAt, now)]) || null;
+  return {
+    label: "Most expensive",
+    primary,
+    secondary,
+    tertiary,
+    shortName: name,
+    brand,
+    address: address || name,
+    ariaLabel: joinMeta(["Most expensive", primary, secondary, tertiary]),
+  };
+}
+
+function mostExpensive(sessions: Session[]): Session | null {
+  if (sessions.length === 0) return null;
+  return [...sessions].sort((a, b) => b.cost - a.cost || b.startedAt.localeCompare(a.startedAt))[0];
+}
+
 function highlightsBlock(sessions: Session[], settings: Settings, now: Date): ExpandedInsights["highlights"] {
-  const expensive = [...sessions].sort((a, b) => b.cost - a.cost || b.startedAt.localeCompare(a.startedAt))[0];
+  const expensive = mostExpensive(sessions);
   const energy = expensive ? knownEnergy(expensive.kwh) : null;
+  const place = expensive ? shortName(expensive.location) || expensive.location.trim() : "";
   const subtitle = expensive
-    ? [expensive.location.trim() || null, energy != null ? formatKwh(energy) : null, formatDay(expensive.startedAt, now)]
+    ? [place || null, energy != null ? formatKwh(energy) : null, formatDay(expensive.startedAt, now)]
         .filter((part): part is string => Boolean(part))
         .join(" · ")
     : "";

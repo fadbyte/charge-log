@@ -13,11 +13,14 @@ import { extractPdfText } from "../pdfText";
 import { fxNote, loadFx, readCachedFx, type FxQuote } from "../fx";
 import { readReceipt } from "../ocr";
 import { parseReceipt, type ParsedReceipt } from "../parseReceipt";
-import { PROVIDERS, type ChargeType, type EntryCurrency, type ProviderId, type Session, type Vehicle } from "../types";
+import { sessionProviderName } from "../providers";
+import { type ChargeType, type EntryCurrency, type ProviderId, type Session, type Vehicle } from "../types";
 import { IconBack, IconCamera, IconChevron, IconChevronRight } from "./Icons";
+import { ProviderField } from "./ProviderField";
 
 interface FormState {
   provider: ProviderId | null;
+  providerName: string | null;
   vehicleId: string;
   chargeType: ChargeType | null;
   money: EntryCurrency;
@@ -53,6 +56,7 @@ function derivedRate(kwhRaw: string, costRaw: string): string {
 function blankForm(now: Date, vehicleId: string): FormState {
   return {
     provider: null,
+    providerName: null,
     vehicleId,
     chargeType: null,
     money: "SGD",
@@ -75,6 +79,7 @@ function formFromSession(session: Session, vehicleId: string): FormState {
   const energy = session.kwh != null && session.kwh > 0 ? session.kwh : null;
   return {
     provider: session.provider,
+    providerName: sessionProviderName(session),
     vehicleId,
     chargeType: session.chargeType,
     money: session.costMyr != null ? "MYR" : "SGD",
@@ -112,19 +117,23 @@ export function SessionForm({
   currency,
   homeElectricityRate,
   vehicles,
+  customProviders,
   initialVehicleId,
   onClose,
   onSave,
   onDelete,
+  onRememberProvider,
 }: {
   session: Session | null;
   currency: string;
   homeElectricityRate: number | null;
   vehicles: Vehicle[];
+  customProviders: readonly string[];
   initialVehicleId: string;
   onClose: (dirty: boolean) => void;
   onSave: (session: Session, homeRate?: number | null) => void;
   onDelete: () => void;
+  onRememberProvider: (name: string) => void;
 }) {
   const [form, setForm] = useState<FormState>(() =>
     session ? formFromSession(session, initialVehicleId) : blankForm(new Date(), initialVehicleId),
@@ -489,6 +498,31 @@ export function SessionForm({
     return next;
   }
 
+  function chooseProvider(provider: ProviderId, providerName: string | null) {
+    mark("provider");
+    if (provider === "home") {
+      chargeChoice.current = { chargeType: "ac", chosen: false, suggestedByTesla: false };
+      setForm((current) =>
+        withHomeMath(
+          {
+            ...current,
+            provider: "home",
+            providerName: null,
+            chargeType: "ac",
+            location: locationForHome(current.location),
+          },
+          "provider",
+        ),
+      );
+      return;
+    }
+    setForm((current) => {
+      const choice = chargeChoiceAfterProvider({ ...chargeChoice.current, chargeType: current.chargeType }, provider);
+      chargeChoice.current = choice;
+      return { ...current, provider, providerName: provider === "other" ? providerName : null, chargeType: choice.chargeType };
+    });
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     const nextErrors = validate(form);
@@ -515,6 +549,7 @@ export function SessionForm({
     onSave({
       id: session?.id ?? crypto.randomUUID(),
       provider: form.provider as ProviderId,
+      providerName: form.provider === "other" ? form.providerName : null,
       location: form.location.trim(),
       startedAt: `${form.date}T${form.time.slice(0, 5)}:00+08:00`,
       kwh,
@@ -621,88 +656,46 @@ export function SessionForm({
         </div>
       )}
 
-      <div id="provider-group">
-        <h2 className="section-header">Provider</h2>
-        <div className="card provider-card" role="group" aria-label="Provider">
-          {PROVIDERS.map((provider) => {
-            const selected = form.provider === provider.id;
-            return (
-              <button
-                key={provider.id}
-                type="button"
-                className={selected ? "pill on" : "pill"}
-                aria-pressed={selected}
-                style={selected ? { background: provider.color, color: provider.onColor } : undefined}
-                onClick={() => {
-                  mark("provider");
-                  if (provider.id === "home") {
-                    chargeChoice.current = { chargeType: "ac", chosen: false, suggestedByTesla: false };
-                    setForm((current) =>
-                      withHomeMath(
-                        {
-                          ...current,
-                          provider: "home",
-                          chargeType: "ac",
-                          location: locationForHome(current.location),
-                        },
-                        "provider",
-                      ),
-                    );
-                    return;
-                  }
-                  setForm((current) => {
-                    const choice = chargeChoiceAfterProvider(
-                      { ...chargeChoice.current, chargeType: current.chargeType },
-                      provider.id,
-                    );
-                    chargeChoice.current = choice;
-                    return { ...current, provider: provider.id, chargeType: choice.chargeType };
-                  });
-                }}
-              >
-                {provider.name}
-              </button>
-            );
-          })}
-        </div>
-        {errors.provider && (
-          <p className="form-error" role="alert">
-            {errors.provider}
+      <ProviderField
+        provider={form.provider}
+        providerName={form.providerName}
+        customProviders={customProviders}
+        error={errors.provider}
+        onSelect={chooseProvider}
+        onRemember={onRememberProvider}
+      />
+      {form.provider === "home" &&
+        (rateOpen || homeElectricityRate == null ? (
+          <label className="home-rate">
+            <span>Home electricity rate (S$/kWh)</span>
+            <input
+              id="field-home-rate"
+              inputMode="decimal"
+              placeholder="e.g. 0.30"
+              value={homeRateText}
+              onChange={(event) => {
+                const value = event.target.value;
+                setHomeRateText(value);
+                setDirty(true);
+                costEdited.current = false;
+                setForm((current) => withHomeMath(current, "rate", parseHomeRate(value)));
+              }}
+              onBlur={() => {
+                if (parseHomeRate(homeRateText) != null && homeElectricityRate != null) setRateOpen(false);
+              }}
+            />
+          </label>
+        ) : (
+          <p className="home-rate-line">
+            <span>
+              Using your saved rate · S$
+              {formatHomeRate(parseHomeRate(homeRateText) ?? homeElectricityRate ?? 0)}/kWh ·
+            </span>
+            <button type="button" className="linkish" onClick={() => setRateOpen(true)}>
+              Edit
+            </button>
           </p>
-        )}
-        {form.provider === "home" &&
-          (rateOpen || homeElectricityRate == null ? (
-            <label className="home-rate">
-              <span>Home electricity rate (S$/kWh)</span>
-              <input
-                id="field-home-rate"
-                inputMode="decimal"
-                placeholder="e.g. 0.30"
-                value={homeRateText}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setHomeRateText(value);
-                  setDirty(true);
-                  costEdited.current = false;
-                  setForm((current) => withHomeMath(current, "rate", parseHomeRate(value)));
-                }}
-                onBlur={() => {
-                  if (parseHomeRate(homeRateText) != null && homeElectricityRate != null) setRateOpen(false);
-                }}
-              />
-            </label>
-          ) : (
-            <p className="home-rate-line">
-              <span>
-                Using your saved rate · S$
-                {formatHomeRate(parseHomeRate(homeRateText) ?? homeElectricityRate ?? 0)}/kWh ·
-              </span>
-              <button type="button" className="linkish" onClick={() => setRateOpen(true)}>
-                Edit
-              </button>
-            </p>
-          ))}
-      </div>
+        ))}
 
       <h2 className="section-header">Cost & energy</h2>
       <div className="card group">

@@ -1,6 +1,8 @@
-import { buildExpandedInsights } from "../expandedInsights";
+import { useState } from "react";
+import { buildExpandedInsights, type BrandSlice, type PlaceRow, type PowerColumn } from "../expandedInsights";
 import type { Session, Settings } from "../types";
-import { IconGear } from "./Icons";
+import { IconChevronRight, IconGear } from "./Icons";
+import { PlaceSheet } from "./PlaceSheet";
 
 export function InsightsScreen({
   sessions,
@@ -14,6 +16,7 @@ export function InsightsScreen({
   onSettings: () => void;
 }) {
   const model = sessions.length > 0 ? buildExpandedInsights(sessions, settings) : null;
+  const [place, setPlace] = useState<PlaceRow | null>(null);
   return (
     <div className="page">
       <header className="topbar">
@@ -47,7 +50,10 @@ export function InsightsScreen({
                       <span className="spend-cost">{row.spend}</span>
                     </div>
                     <div className="spend-track" aria-hidden="true">
-                      <div className="spend-fill" style={{ width: `${Math.max(0, Math.min(100, row.width))}%` }} />
+                      <div className="spend-mix" style={{ width: `${Math.max(0, Math.min(100, row.width))}%` }}>
+                        {row.dcShare > 0 && <i className="seg-dc" style={{ flex: row.dcShare }} />}
+                        {row.acShare > 0 && <i className="seg-ac-tint" style={{ flex: row.acShare }} />}
+                      </div>
                     </div>
                     <p className="spend-meta">{row.meta}</p>
                   </div>
@@ -59,10 +65,21 @@ export function InsightsScreen({
           <article className="card acdc-card">
             <p className="eyebrow">AC vs DC</p>
             <div className="acdc-cols">
-              <PowerColumn title="Fast DC" dot="var(--dc)" column={model.acdc.dc} />
-              <PowerColumn title="Slow AC" dot="var(--ac)" column={model.acdc.ac} />
+              <PowerColumnView title="Fast DC" dot="var(--dc)" column={model.acdc.dc} brands={model.acdc.dcBrands} />
+              <PowerColumnView title="Slow AC" dot="var(--ac)" column={model.acdc.ac} brands={model.acdc.acBrands} />
             </div>
-            <p className="acdc-foot">{model.acdc.footer}</p>
+            {(model.acdc.split.dcShare > 0 || model.acdc.split.acShare > 0) && (
+              <div className="acdc-split">
+                <div className="mix-bar" aria-hidden="true">
+                  {model.acdc.split.dcShare > 0 && <i className="seg-dc" style={{ flex: model.acdc.split.dcShare }} />}
+                  {model.acdc.split.acShare > 0 && <i className="seg-ac-grey" style={{ flex: model.acdc.split.acShare }} />}
+                </div>
+                <p className="mix-caption">
+                  <span>{model.acdc.split.dcText}</span>
+                  <span>{model.acdc.split.acText}</span>
+                </p>
+              </div>
+            )}
           </article>
 
           <section>
@@ -70,18 +87,15 @@ export function InsightsScreen({
             <div className="card stat-card">
               <StatRow label="Time between charges" value={model.habits.between} />
               <StatRow label="Total time charging" value={model.habits.charging} />
-              <StatRow
-                label="Most frequent charger"
-                value={model.habits.charger ?? "—"}
-                sub={model.habits.visits}
-              />
             </div>
           </section>
 
           <section>
             <h2 className="section-header">Highlights</h2>
             <div className="card stat-card">
-              <StatRow label="Most expensive charge" value={model.highlights.expensiveAmount} sub={model.highlights.expensiveSubtitle || undefined} />
+              {model.places.frequent && <PlaceButton place={model.places.frequent} onOpen={setPlace} />}
+              {model.places.cheapest && <PlaceButton place={model.places.cheapest} onOpen={setPlace} />}
+              {model.places.expensive && <PlaceButton place={model.places.expensive} onOpen={setPlace} />}
               <StatRow
                 label={model.highlights.projectedLabel}
                 value={model.highlights.projectedAmount}
@@ -104,18 +118,21 @@ export function InsightsScreen({
           </section>
         </div>
       )}
+      {place && <PlaceSheet place={place} onClose={() => setPlace(null)} />}
     </div>
   );
 }
 
-function PowerColumn({
+function PowerColumnView({
   title,
   dot,
   column,
+  brands,
 }: {
   title: string;
   dot: string;
-  column: { spend: string; time: string; sessions: string; speed: string };
+  column: PowerColumn;
+  brands: BrandSlice[];
 }) {
   return (
     <div className="acdc-col">
@@ -138,7 +155,40 @@ function PowerColumn({
           <b>{column.speed}</b>
         </p>
       </div>
+      {brands.length > 0 && (
+        <>
+          <div className="brand-bar" aria-hidden="true">
+            {brands.map((brand) => (
+              <i key={brand.id} style={{ flex: Math.max(brand.share, 0.001), background: brand.color }} />
+            ))}
+          </div>
+          <ul className="brand-legend">
+            {brands.map((brand) => (
+              <li key={brand.id}>
+                <i style={{ background: brand.color }} />
+                <span>{brand.name}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
+  );
+}
+
+function PlaceButton({ place, onOpen }: { place: PlaceRow; onOpen: (place: PlaceRow) => void }) {
+  return (
+    <button type="button" className="place-row" aria-label={place.ariaLabel} onClick={() => onOpen(place)}>
+      <span className="place-top">
+        <span className="place-kicker">{place.label}</span>
+        <span className="place-chevron" aria-hidden="true">
+          <IconChevronRight />
+        </span>
+      </span>
+      <span className="place-primary">{place.primary}</span>
+      <span className="place-secondary">{place.secondary}</span>
+      {place.tertiary ? <span className="place-tertiary">{place.tertiary}</span> : null}
+    </button>
   );
 }
 

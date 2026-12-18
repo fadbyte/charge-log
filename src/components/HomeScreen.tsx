@@ -11,6 +11,8 @@ import {
   metaSegments,
   recentExtraSegments,
 } from "../format";
+import { placeTitle } from "../places";
+import { brandLabel } from "../providers";
 import { buildHome } from "../stats";
 import { providerById, type Session, type Settings, type Vehicle } from "../types";
 import { hasRealCar, hasSeveralCars, listVehicles, primaryVehicle, resolveVehicle, resolveVehicleId } from "../vehicles";
@@ -152,11 +154,13 @@ export function HomeScreen({
                   {shown.map((session) => {
                     const provider = providerById(session.provider);
                     const car = resolveVehicle(session, settings);
-                    const title = session.location || provider.name;
+                    const brand = brandLabel(session);
+                    const place = placeTitle(session.location, "");
+                    const title = place || brand;
                     const energy = knownEnergy(session.kwh);
                     const bits = metaSegments([
                       showCar ? car.name : null,
-                      session.location ? provider.short : null,
+                      place ? brand : null,
                       formatDay(session.startedAt),
                       session.chargeType ? session.chargeType.toUpperCase() : null,
                       energy != null ? formatKwh(energy) : null,

@@ -1,5 +1,6 @@
 import { parseNum, roundMoney } from "./format";
 import { normalizeSettings } from "./storage";
+import { addCustomProvider, sessionProviderName } from "./providers";
 import { providerById, PROVIDERS, type ChargeType, type ProviderId, type Session, type Settings, type Vehicle } from "./types";
 import { isUntouchedPlaceholder } from "./vehicles";
 
@@ -40,7 +41,7 @@ export function toCsv(sessions: Session[], vehicles: Vehicle[] = []): string {
     lines.push(
       [
         cell(session.id),
-        cell(providerById(session.provider).name),
+        cell(sessionProviderName(session) ?? providerById(session.provider).name),
         cell(session.location),
         cell(session.startedAt),
         session.kwh == null ? "" : String(session.kwh),
@@ -185,7 +186,8 @@ export function importCsv(text: string, existing: Vehicle[] = []): CsvImport {
   const sessions: Session[] = [];
 
   for (const cells of table.slice(1)) {
-    const provider = parseProviderName(read(cells, providerCol));
+    const rawProvider = read(cells, providerCol);
+    const provider = parseProviderName(rawProvider);
     const kwhRaw = read(cells, kwhCol);
     const kwh = kwhRaw ? parseNum(kwhRaw) : null;
     const cost = parseNum(read(cells, costCol));
@@ -214,6 +216,7 @@ export function importCsv(text: string, existing: Vehicle[] = []): CsvImport {
       vehicleId: vehicleCol < 0 ? null : vehicleIdFor(read(cells, vehicleCol), existing, created),
       chargeType: parseChargeType(read(cells, typeCol)),
       costMyr: myr != null && myr > 0 ? roundMoney(myr) : null,
+      providerName: provider === "other" ? sessionProviderName({ provider, providerName: rawProvider }) : null,
       createdAt: now,
       updatedAt: now,
     });
@@ -239,6 +242,10 @@ export function applyCsvImport(
   const legacyVehicleId = existing.some((vehicle) => vehicle.id === settings.legacyVehicleId)
     ? settings.legacyVehicleId
     : (imported.vehicles[0]?.id ?? "");
+  const customProviders = imported.sessions.reduce(
+    (list, session) => (session.providerName ? addCustomProvider(list, session.providerName).providers : list),
+    settings.customProviders ?? [],
+  );
   return {
     sessions: imported.sessions,
     settings: normalizeSettings({
@@ -246,6 +253,7 @@ export function applyCsvImport(
       vehicles: imported.vehicles,
       primaryVehicleId,
       legacyVehicleId,
+      customProviders,
     }),
   };
 }
