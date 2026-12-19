@@ -1,7 +1,9 @@
 node_modules
 dist
+dist-native
 dev-dist
 .vite
+.cache
 .DS_Store
 *.local
 screenshots
@@ -10,3 +12,4 @@ test-results
 .vercel
 .netlify
 *.traineddata
+*.traineddata.gz

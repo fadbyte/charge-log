@@ -5,7 +5,19 @@ import { describe, expect, it } from "vitest";
 const retiredCache = ["charge-log", "v9"].join("-");
 
 function textFiles(dir: string): string[] {
-  const skip = new Set(["node_modules", "dist", "dev-dist", ".git", "screenshots", "playwright-report", "test-results"]);
+  const skip = new Set([
+    "node_modules",
+    "dist",
+    "dist-native",
+    "dev-dist",
+    ".git",
+    ".cache",
+    "ios",
+    "android",
+    "screenshots",
+    "playwright-report",
+    "test-results",
+  ]);
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (skip.has(entry.name)) continue;
@@ -21,9 +33,9 @@ function textFiles(dir: string): string[] {
 }
 
 describe("v10 raised Add button", () => {
-  it("caches the service worker as charge-log-v11", () => {
+  it("caches the service worker as charge-log-v12", () => {
     const config = readFileSync("vite.config.ts", "utf8");
-    expect(config).toContain('cacheId: "charge-log-v11"');
+    expect(config).toContain('cacheId: "charge-log-v12"');
     expect(config.includes(retiredCache)).toBe(false);
   });
 

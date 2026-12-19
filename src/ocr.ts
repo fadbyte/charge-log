@@ -1,3 +1,4 @@
+import { ocrWorkerOptions } from "./native";
 import { parseReceipt, type ParsedReceipt } from "./parseReceipt";
 
 type OcrWorker = {
@@ -23,7 +24,9 @@ async function getWorker(): Promise<OcrWorker> {
   if (!workerPromise) {
     workerPromise = (async () => {
       const { createWorker } = await import("tesseract.js");
+      const local = ocrWorkerOptions();
       const worker = await createWorker("eng", 1, {
+        ...(local ?? {}),
         logger: (message: { status?: string; progress?: number }) => {
           if (message.status === "recognizing text") {
             const percent = Math.round((message.progress ?? 0) * 100);

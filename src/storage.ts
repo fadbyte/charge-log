@@ -12,8 +12,10 @@ import {
 } from "./types";
 import { normalizeCustomProviders, sessionProviderName } from "./providers";
 import { isUntouchedPlaceholder } from "./vehicles";
+import { isNativePlatform, mirrorNativeBackup, readNativeBackup, shouldRestoreNativeBackup } from "./native";
 
-const KEY = "charge-log.v1";
+export const STORAGE_KEY = "charge-log.v1";
+const KEY = STORAGE_KEY;
 const PACK_MIN = 20;
 const PACK_MAX = 150;
 
@@ -248,10 +250,38 @@ export function loadDatabase(): Database {
 
 export function saveDatabase(database: Database): void {
   memory = database;
+  const raw = JSON.stringify(database);
   try {
-    localStorage.setItem(KEY, JSON.stringify(database));
+    localStorage.setItem(KEY, raw);
     persistent = true;
   } catch {
     persistent = false;
+  }
+  void mirrorNativeBackup(raw);
+}
+
+/** On native, refill localStorage from the Documents backup after iOS eviction. */
+export async function hydrateNativeDatabase(): Promise<Database | null> {
+  if (!isNativePlatform()) return null;
+  const backupRaw = await readNativeBackup();
+  let localRaw: string | null = null;
+  try {
+    localRaw = localStorage.getItem(KEY);
+  } catch {
+    localRaw = null;
+  }
+  if (!shouldRestoreNativeBackup(localRaw, backupRaw) || backupRaw == null) return null;
+  try {
+    const database = databaseFromUnknown(JSON.parse(backupRaw) as unknown);
+    memory = database;
+    try {
+      localStorage.setItem(KEY, JSON.stringify(database));
+      persistent = true;
+    } catch {
+      persistent = false;
+    }
+    return database;
+  } catch {
+    return null;
   }
 }

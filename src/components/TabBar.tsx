@@ -1,3 +1,4 @@
+import { hapticLight } from "../native";
 import { IconHome, IconInsights, IconPlus } from "./Icons";
 
 export function TabBar({
@@ -13,11 +14,26 @@ export function TabBar({
 }) {
   return (
     <nav className="tabbar" aria-label="Primary">
-      <button type="button" className={active === "home" ? "tab on" : "tab"} aria-current={active === "home" ? "page" : undefined} onClick={onHome}>
+      <button
+        type="button"
+        className={active === "home" ? "tab on" : "tab"}
+        aria-current={active === "home" ? "page" : undefined}
+        onClick={() => {
+          void hapticLight();
+          onHome();
+        }}
+      >
         <IconHome />
         <span>Home</span>
       </button>
-      <button type="button" className="tab tab-add" onClick={onAdd}>
+      <button
+        type="button"
+        className="tab tab-add"
+        onClick={() => {
+          void hapticLight();
+          onAdd();
+        }}
+      >
         <span className="tab-mark">
           <IconPlus />
         </span>
@@ -27,7 +43,10 @@ export function TabBar({
         type="button"
         className={active === "insights" ? "tab on" : "tab"}
         aria-current={active === "insights" ? "page" : undefined}
-        onClick={onInsights}
+        onClick={() => {
+          void hapticLight();
+          onInsights();
+        }}
       >
         <IconInsights />
         <span>Insights</span>

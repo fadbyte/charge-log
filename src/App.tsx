@@ -11,8 +11,9 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import { TabBar } from "./components/TabBar";
 import { applyCsvImport, toCsv } from "./csv";
 import { formatMoney } from "./format";
+import { exportCsvFile, hapticLight, syncStatusBar } from "./native";
 import { applySample } from "./sample";
-import { isPersistent, loadDatabase, normalizeSettings, saveDatabase } from "./storage";
+import { hydrateNativeDatabase, isPersistent, loadDatabase, normalizeSettings, saveDatabase } from "./storage";
 import { withCustomProvider } from "./providers";
 import { providerById, type Database, type Session, type Settings } from "./types";
 import { defaultVehicleId, needsCarSetup, primaryAfterRemoval, resolveVehicleId, withAddedCar } from "./vehicles";
@@ -46,12 +47,29 @@ export default function App() {
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => applyTheme(resolveTheme(appearance, media.matches));
+    const apply = () => {
+      const theme = resolveTheme(appearance, media.matches);
+      applyTheme(theme);
+      void syncStatusBar(theme);
+    };
     apply();
     if (appearance !== "system") return;
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, [appearance]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void hydrateNativeDatabase().then((restored) => {
+      if (!cancelled && restored) {
+        databaseRef.current = restored;
+        setDatabase(restored);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const titles: Record<Screen["name"], string> = {
@@ -114,6 +132,7 @@ export default function App() {
     };
     if (session.providerName) settings = withCustomProvider(settings, session.providerName).settings;
     persist({ ...current, sessions, settings });
+    void hapticLight();
     setScreen({ name: "home" });
     show("Saved");
   }
@@ -157,15 +176,7 @@ export default function App() {
   }
 
   function exportCsv() {
-    const blob = new Blob([toCsv(database.sessions, database.settings.vehicles)], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "charge-log.csv";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    void exportCsvFile(toCsv(database.sessions, database.settings.vehicles));
   }
 
   async function importCsv(file: File) {
