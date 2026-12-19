@@ -1,3 +1,5 @@
+import { isNativePlatform } from "./native";
+
 /** How long a takeover reload suppresses another one, so the new worker cannot loop. */
 export const SW_RELOAD_QUIET_MS = 10_000;
 
@@ -39,6 +41,7 @@ let started = false;
 /** Register the worker, check for a new one on launch and when the app is shown, and reload once. */
 export function startServiceWorkerUpdates(now = Date.now): void {
   if (started || typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  if (isNativePlatform()) return;
   started = true;
 
   const hadController = Boolean(navigator.serviceWorker.controller);

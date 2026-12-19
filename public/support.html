@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Support · Charge Log</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f5f5f7;
+        --ink: #1c1c1e;
+        --muted: #6e6e73;
+        --card: #ffffff;
+        --accent: #0c6b4d;
+        --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #000000;
+          --ink: #f5f5f7;
+          --muted: #98989d;
+          --card: #1c1c1e;
+          --accent: #22c58b;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font: 17px/1.45 var(--font); }
+      main { width: min(440px, 100%); margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); }
+      h1 { margin: 0 0 8px; font-size: 34px; letter-spacing: -0.025em; line-height: 1.12; }
+      h2 { margin: 24px 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+      p { margin: 0 0 12px; }
+      .muted { color: var(--muted); font-size: 15px; }
+      a { color: var(--accent); }
+      section { background: var(--card); border-radius: 14px; padding: 14px 16px; margin: 0 0 12px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Support</h1>
+      <p class="muted">Charge Log is a local log of EV charging spend. These notes cover the App Store and Google Play builds, and the web app.</p>
+
+      <h2>CSV backup and restore</h2>
+      <section>
+        <p>Open Settings and use Export CSV to save your sessions. On the phone apps, the share sheet can save the file to Files, Drive, or AirDrop. Import CSV replaces the sessions already on this phone. Keep a CSV if you change phones.</p>
+      </section>
+
+      <h2>Receipt and PDF reading</h2>
+      <section>
+        <p>Add a charge, then scan a receipt photo or PDF. Use a sharp, well-lit photo with the totals visible. Cropping to the receipt helps. The reader looks for energy, cost, date, and place. You can always type the session by hand if a photo is unclear. On the phone apps, reading works offline after install.</p>
+      </section>
+
+      <h2>Home electricity rate</h2>
+      <section>
+        <p>In Settings, set Home electricity rate in S$ per kWh. Home charges can then fill cost from that rate and the kWh you enter. You can still override the cost on a session.</p>
+      </section>
+
+      <h2>Send to Tesla</h2>
+      <section>
+        <p>Open a frequent place, then Send to Tesla. Charge Log shares the place name, address, and a Google Maps link so you can pass it into the Tesla app or another maps app.</p>
+      </section>
+
+      <h2>Contact</h2>
+      <section>
+        <p>Report a problem or ask a question on <a href="https://github.com/fadbyte/charge-log/issues">GitHub Issues</a>. Include the phone model and whether you used the web app, iPhone app, or Android app.</p>
+      </section>
+
+      <p class="muted"><a href="./privacy.html">Privacy</a> · <a href="./">Charge Log</a></p>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Privacy · Charge Log</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f5f5f7;
+        --ink: #1c1c1e;
+        --muted: #6e6e73;
+        --card: #ffffff;
+        --accent: #0c6b4d;
+        --hairline: rgba(60, 60, 67, 0.12);
+        --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #000000;
+          --ink: #f5f5f7;
+          --muted: #98989d;
+          --card: #1c1c1e;
+          --accent: #22c58b;
+          --hairline: rgba(255, 255, 255, 0.1);
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font: 17px/1.45 var(--font); }
+      main { width: min(440px, 100%); margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); }
+      h1 { margin: 0 0 8px; font-size: 34px; letter-spacing: -0.025em; line-height: 1.12; }
+      h2 { margin: 24px 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+      p, li { color: var(--ink); }
+      p { margin: 0 0 12px; }
+      .muted { color: var(--muted); font-size: 15px; }
+      a { color: var(--accent); }
+      section { background: var(--card); border-radius: 14px; padding: 14px 16px; margin: 0 0 12px; }
+      ul { margin: 0; padding-left: 1.15em; }
+      li + li { margin-top: 8px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Privacy</h1>
+      <p class="muted">Charge Log keeps your charging log on this phone. There is no account and no Charge Log server.</p>
+
+      <h2>What stays on device</h2>
+      <section>
+        <ul>
+          <li>Charging sessions, cars, photos, receipts, and settings stay in local storage on this device.</li>
+          <li>Receipt and PDF reading runs on this device. Photos are not uploaded for OCR.</li>
+          <li>On the iPhone and Android apps, a backup copy is also kept in the app’s Documents folder so the operating system can include it in iCloud or Android backup.</li>
+        </ul>
+      </section>
+
+      <h2>The one network lookup</h2>
+      <section>
+        <p>If you log a charge in Malaysian ringgit, Charge Log may fetch a MYR to SGD rate from <a href="https://open.er-api.com">open.er-api.com</a>. That request asks only for the public exchange rate. It does not send your sessions, location, photos, or any personal data.</p>
+      </section>
+
+      <h2>What Charge Log does not do</h2>
+      <section>
+        <ul>
+          <li>No accounts, sign-in, or cloud sync run by Charge Log.</li>
+          <li>No analytics, advertising, or third-party tracking.</li>
+          <li>No sale of personal data.</li>
+        </ul>
+      </section>
+
+      <h2>Your choices</h2>
+      <section>
+        <p>Export a CSV from Settings if you want a copy. Import replaces the sessions on this phone. Clearing sessions removes them from this device. Uninstalling the app removes the local log unless a device backup restores it.</p>
+      </section>
+
+      <p class="muted">Questions: <a href="https://github.com/fadbyte/charge-log/issues">GitHub Issues</a> · <a href="./support.html">Support</a> · <a href="./">Charge Log</a></p>
+    </main>
+  </body>
+</html>

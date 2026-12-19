@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { canSharePlaces, copyText, isNativePlatform, openExternal, sharePlace } from "../native";
 import { mapsDirectionUrl } from "../places";
 
 export interface PlaceSheetModel {
@@ -10,7 +11,8 @@ export interface PlaceSheetModel {
 export function PlaceSheet({ place, onClose }: { place: PlaceSheetModel; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const mapsUrl = mapsDirectionUrl(place.address);
-  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+  const canShare = canSharePlaces();
+  const native = isNativePlatform();
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -28,15 +30,11 @@ export function PlaceSheet({ place, onClose }: { place: PlaceSheetModel; onClose
 
   async function sendToTesla() {
     if (!canShare) return;
-    try {
-      await navigator.share({ title: place.shortName, text: place.address, url: mapsUrl });
-    } catch (error) {
-      if (isAbort(error)) return;
-    }
+    await sharePlace(place.shortName, place.address, mapsUrl);
   }
 
   async function copyAddress() {
-    const wrote = await writeClipboard(place.address);
+    const wrote = await copyText(place.address);
     if (wrote) setCopied(true);
   }
 
@@ -58,9 +56,15 @@ export function PlaceSheet({ place, onClose }: { place: PlaceSheetModel; onClose
         <p className="place-brand">{place.brand}</p>
         <p className="place-address">{place.address}</p>
         <div className="place-actions">
-          <a className="btn btn-secondary" href={mapsUrl} target="_blank" rel="noopener noreferrer">
-            Open in Google Maps
-          </a>
+          {native ? (
+            <button type="button" className="btn btn-secondary" onClick={() => void openExternal(mapsUrl)}>
+              Open in Google Maps
+            </button>
+          ) : (
+            <a className="btn btn-secondary" href={mapsUrl} target="_blank" rel="noopener noreferrer">
+              Open in Google Maps
+            </a>
+          )}
           {canShare && (
             <button type="button" className="btn btn-secondary" onClick={() => void sendToTesla()}>
               Send to Tesla
@@ -78,36 +82,4 @@ export function PlaceSheet({ place, onClose }: { place: PlaceSheetModel; onClose
       )}
     </div>
   );
-}
-
-function isAbort(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
-}
-
-async function writeClipboard(text: string): Promise<boolean> {
-  try {
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fall through to the textarea path.
-  }
-  try {
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.top = "0";
-    area.style.left = "0";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.focus();
-    area.select();
-    const wrote = document.execCommand("copy");
-    area.remove();
-    return wrote;
-  } catch {
-    return false;
-  }
 }

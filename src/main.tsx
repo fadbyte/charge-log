@@ -1,11 +1,14 @@
 import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { hideSplash, syncStatusBar } from "./native";
 import { applyStoredAppearance } from "./theme";
 import { startServiceWorkerUpdates } from "./swUpdate";
 import "./styles.css";
 
-applyStoredAppearance();
+const theme = applyStoredAppearance();
+void syncStatusBar(theme);
+void hideSplash();
 startServiceWorkerUpdates();
 
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {

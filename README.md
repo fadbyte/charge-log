@@ -13,3 +13,5 @@ npm run dev
 npm run build
 npm run preview
 ```
+
+The iPhone and Android apps are a Capacitor wrapper around this same project. See [MOBILE_RELEASE.md](MOBILE_RELEASE.md). Privacy and support pages live at [privacy.html](https://fadbyte.github.io/charge-log/privacy.html) and [support.html](https://fadbyte.github.io/charge-log/support.html).
