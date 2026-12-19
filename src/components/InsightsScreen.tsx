@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { buildExpandedInsights, type BrandSlice, type PlaceRow, type PowerColumn } from "../expandedInsights";
+import { petrolComparison } from "../stats";
 import type { Session, Settings } from "../types";
 import { IconChevronRight, IconGear } from "./Icons";
 import { PlaceSheet } from "./PlaceSheet";
@@ -16,6 +17,7 @@ export function InsightsScreen({
   onSettings: () => void;
 }) {
   const model = sessions.length > 0 ? buildExpandedInsights(sessions, settings) : null;
+  const fuel = model ? petrolComparison(sessions, settings) : null;
   const [place, setPlace] = useState<PlaceRow | null>(null);
   return (
     <div className="page">
@@ -116,6 +118,14 @@ export function InsightsScreen({
               </div>
             </div>
           </section>
+
+          {fuel && (
+            <article className="card insight fuel-card">
+              <p className="eyebrow">{fuel.kicker}</p>
+              <p className="insight-stat">{fuel.stat}</p>
+              <p className="insight-body">{fuel.body}</p>
+            </article>
+          )}
         </div>
       )}
       {place && <PlaceSheet place={place} onClose={() => setPlace(null)} />}

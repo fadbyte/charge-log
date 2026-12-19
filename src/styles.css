@@ -1468,10 +1468,17 @@ input[type="time"],
 }
 
 .spend-card .eyebrow,
-.acdc-card .eyebrow {
+.acdc-card .eyebrow,
+.fuel-card .eyebrow {
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+.fuel-card { padding: 16px; }
+.fuel-card .insight-stat,
+.fuel-card .insight-body {
+  font-variant-numeric: tabular-nums;
+}
+.fuel-card .insight-body { overflow-wrap: anywhere; }
 .spend-card { padding: 16px 16px 8px; }
 .spend-hero { display: flex; align-items: flex-start; gap: 1px; margin-top: 2px; }
 .spend-hero .hero-currency { margin-top: 5px; font-size: 18px; }

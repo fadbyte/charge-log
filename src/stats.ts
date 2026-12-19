@@ -145,7 +145,7 @@ export function missingHint(sessions: Session[], settings: Settings, cards: Insi
   const carsKnowDistance = cards.some((card) => card.id === "cars" && card.rows?.some((row) => row.note?.includes("/km")));
   if (!present.has("efficiency") && !carsKnowDistance) missing.push("odometer readings");
   if (!present.has("petrol") && !(settings.petrolMonthly != null && settings.petrolMonthly > 0)) {
-    missing.push("a petrol figure in Settings");
+    missing.push("a petrol or diesel figure in Settings");
   }
   if (missing.length === 0) return null;
   return `Add ${joinAnd(missing)} for more.`;
@@ -441,31 +441,45 @@ function lossCard(sessions: Session[], settings: Settings): InsightCard | null {
   };
 }
 
+/** Monthly charging spend versus the petrol or diesel figure saved in Settings. */
+export function petrolComparison(sessions: Session[], settings: Settings, now = new Date()): InsightCard | null {
+  return petrolCard(sessions, normalizeSettings(settings), now);
+}
+
 function petrolCard(sessions: Session[], settings: Settings, now: Date): InsightCard | null {
   if (settings.petrolMonthly == null || settings.petrolMonthly <= 0) return null;
   const current = sessionsInMonth(sessions, monthKeyOf(now));
   if (current.length === 0) return null;
   const spend = totalCost(current);
+  if (!(spend > 0)) return null;
   const petrol = settings.petrolMonthly;
   const diff = Math.round((spend - petrol) * 100) / 100;
   const partial = isCurrentMonthPartial(now);
   const charging = partial
     ? `Charging so far this month is ${formatMoney(spend, settings.currency)}.`
     : `Charging this month is ${formatMoney(spend, settings.currency)}.`;
-  const usedTo = `You used to spend ${formatMoney(petrol, settings.currency)} a month on petrol.`;
+  const fuel = formatMoney(petrol, settings.currency);
   if (Math.abs(diff) < 0.005) {
     return {
       id: "petrol",
-      kicker: "Vs petrol",
+      kicker: "Vs petrol / diesel",
       stat: "About the same",
-      body: `${charging} That matches the ${formatMoney(petrol, settings.currency)} you used to spend on petrol.`,
+      body: `${charging} That matches the ${fuel} a month you used to spend on petrol or diesel.`,
+    };
+  }
+  if (diff < 0) {
+    return {
+      id: "petrol",
+      kicker: "Vs petrol / diesel",
+      stat: `${formatMoney(Math.abs(diff), settings.currency)} saved`,
+      body: `${charging} That's less than the ${fuel} a month you used to spend on petrol or diesel.`,
     };
   }
   return {
     id: "petrol",
-    kicker: "Vs petrol",
-    stat: `${formatMoney(Math.abs(diff), settings.currency)} ${diff < 0 ? "less" : "more"}`,
-    body: `${charging} ${usedTo}`,
+    kicker: "Vs petrol / diesel",
+    stat: `${formatMoney(diff, settings.currency)} more`,
+    body: `${charging} That's more than the ${fuel} a month you used to spend on petrol or diesel.`,
   };
 }
 

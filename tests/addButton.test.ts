@@ -33,9 +33,9 @@ function textFiles(dir: string): string[] {
 }
 
 describe("v10 raised Add button", () => {
-  it("caches the service worker as charge-log-v12", () => {
+  it("caches the service worker as charge-log-v13", () => {
     const config = readFileSync("vite.config.ts", "utf8");
-    expect(config).toContain('cacheId: "charge-log-v12"');
+    expect(config).toContain('cacheId: "charge-log-v13"');
     expect(config.includes(retiredCache)).toBe(false);
   });
 

@@ -106,10 +106,11 @@ await page.getByRole("button", { name: "Settings" }).click();
 await page.getByRole("radio", { name: "S$ SGD" }).click();
 await page.getByLabel("Battery capacity in kilowatt hours").fill("60");
 await page.getByLabel("Battery capacity in kilowatt hours").blur();
-await page.getByLabel("Monthly petrol spend").fill("280");
-await page.getByLabel("Monthly petrol spend").blur();
+await page.getByLabel("Monthly fuel spend").fill("280");
+await page.getByLabel("Monthly fuel spend").blur();
 await page.getByRole("button", { name: "Insights", exact: true }).click();
-await page.getByText("S$215.82 less").waitFor();
+await page.getByText("Vs petrol / diesel").waitFor();
+await page.getByText("S$215.82 saved").waitFor();
 
 if (errors.length) throw new Error(errors.join("\n"));
 await browser.close();
