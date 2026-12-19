@@ -34,7 +34,7 @@ jobs:
         run: npx cap sync ios
 
       - name: Compile without signing
-        if: ${{ github.event_name != 'workflow_dispatch' || env.HAS_IOS_SIGNING != true }}
+        if: ${{ github.event_name != 'workflow_dispatch' || env.HAS_IOS_SIGNING != 'true' }}
         run: |
           xcodebuild \
             -project ios/App/App.xcodeproj \
@@ -48,7 +48,7 @@ jobs:
             build
 
       - name: Sign and upload to TestFlight
-        if: ${{ github.event_name == 'workflow_dispatch' && env.HAS_IOS_SIGNING == true }}
+        if: ${{ github.event_name == 'workflow_dispatch' && env.HAS_IOS_SIGNING == 'true' }}
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
