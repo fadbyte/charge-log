@@ -231,14 +231,14 @@ export function SettingsScreen({
         </label>
       </section>
 
-      <h2 className="section-header">Petrol comparison</h2>
+      <h2 className="section-header">Previous petrol or diesel car</h2>
       <section className="card group">
         <label className="inset-row">
-          <span className="row-label">Monthly petrol</span>
+          <span className="row-label">Monthly fuel spend</span>
           <span className="row-control">
             <span className="affix">{currencySymbol(settings.currency)}</span>
             <input
-              aria-label="Monthly petrol spend"
+              aria-label="Monthly fuel spend"
               inputMode="decimal"
               value={petrolText}
               onChange={(event) => setPetrolText(event.target.value)}

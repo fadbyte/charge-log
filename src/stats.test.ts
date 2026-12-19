@@ -72,7 +72,7 @@ describe("sample insights", () => {
     expect(change.body).toContain("93.6 kWh");
     expect(change.body).toContain("28.9 kWh");
     expect(missingHint(sessions, settings(), cards)).toBe(
-      "Add odometer readings or a petrol figure in Settings for more.",
+      "Add odometer readings or a petrol or diesel figure in Settings for more.",
     );
     expect(missingHint(sessions, settings(), cards)).not.toContain("battery");
   });
@@ -111,9 +111,11 @@ describe("conditional insights", () => {
 
   it("compares this month with a petrol figure", () => {
     const card = buildInsights(sampleSessions(), settings({ petrolMonthly: 280 }), now).find((item) => item.id === "petrol");
-    expect(card?.stat).toBe("S$215.82 less");
+    expect(card?.kicker).toBe("Vs petrol / diesel");
+    expect(card?.stat).toBe("S$215.82 saved");
     expect(card?.body).toContain("S$64.18");
     expect(card?.body).toContain("S$280.00");
+    expect(card?.body).toContain("petrol or diesel");
   });
 
   it("counts dollar-only sessions in spend and leaves rates alone", () => {
