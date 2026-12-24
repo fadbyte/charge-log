@@ -4,7 +4,7 @@ import { currencySymbol, parseNum, roundMoney } from "../format";
 import { formatHomeRate, parseHomeRate } from "../homeCharge";
 import type { Appearance } from "../theme";
 import { CURRENCIES, type Settings } from "../types";
-import { withAddedCar } from "../vehicles";
+import { carDisplayName, primaryVehicle, withAddedCar } from "../vehicles";
 import { AddCarSheet, EditCarSheet } from "./CarSheets";
 import { CarThumb } from "./CarThumb";
 import { IconBack, IconChevronRight } from "./Icons";
@@ -22,6 +22,8 @@ export function SettingsScreen({
   appearance,
   onAppearance,
   nudgeCopy,
+  focusHomeRate = false,
+  startAdding = false,
 }: {
   settings: Settings;
   sessionCount: number;
@@ -35,13 +37,17 @@ export function SettingsScreen({
   appearance: Appearance;
   onAppearance: (appearance: Appearance) => void;
   nudgeCopy: string;
+  focusHomeRate?: boolean;
+  startAdding?: boolean;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const rateRef = useRef<HTMLInputElement>(null);
   const [petrolText, setPetrolText] = useState(settings.petrolMonthly != null ? settings.petrolMonthly.toFixed(2) : "");
   const [rateText, setRateText] = useState(settings.homeElectricityRate != null ? formatHomeRate(settings.homeElectricityRate) : "");
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(startAdding);
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = settings.vehicles.find((vehicle) => vehicle.id === editingId) ?? null;
+  const carName = carDisplayName(primaryVehicle(settings));
 
   useEffect(() => {
     setPetrolText(settings.petrolMonthly != null ? settings.petrolMonthly.toFixed(2) : "");
@@ -54,6 +60,14 @@ export function SettingsScreen({
   useEffect(() => {
     if (editingId && !settings.vehicles.some((vehicle) => vehicle.id === editingId)) setEditingId(null);
   }, [settings.vehicles, editingId]);
+
+  useEffect(() => {
+    if (!focusHomeRate) return;
+    const node = rateRef.current;
+    if (!node) return;
+    node.scrollIntoView({ block: "center", behavior: "smooth" });
+    node.focus();
+  }, [focusHomeRate]);
 
   function commitRate(raw: string) {
     if (!raw.trim()) {
@@ -99,10 +113,13 @@ export function SettingsScreen({
     setAdding(false);
   }
 
-  function saveCar(draft: CarDraft, photo: string | null, makePrimary: boolean) {
+  function saveCar(draft: CarDraft, photo: string | null, makePrimary: boolean, nickname = "") {
     if (!editing) return;
-    const vehicle = applyCarDraft(editing, draft, photo);
+    const vehicle = applyCarDraft({ ...editing, nickname: nickname.trim() || undefined }, draft, photo);
     if (!vehicle) return;
+    const trimmed = nickname.trim().slice(0, 40);
+    if (trimmed) vehicle.nickname = trimmed;
+    else delete vehicle.nickname;
     onChange({
       vehicles: settings.vehicles.map((item) => (item.id === editing.id ? vehicle : item)),
       ...(makePrimary ? { primaryVehicleId: editing.id } : {}),
@@ -111,11 +128,11 @@ export function SettingsScreen({
   }
 
   return (
-    <div className="page page-settings">
+    <div className="page page-settings page-sub">
       <header className="settings-head">
         <button type="button" className="back" onClick={onClose}>
           <IconBack />
-          Back
+          {carName}
         </button>
         <h1>Settings</h1>
       </header>
@@ -130,11 +147,11 @@ export function SettingsScreen({
               className="car-row"
               key={vehicle.id}
               onClick={() => setEditingId(vehicle.id)}
-              aria-label={primary ? `${vehicle.name}, primary car` : `Edit ${vehicle.name}`}
+              aria-label={primary ? `${carDisplayName(vehicle)}, primary car` : `Edit ${carDisplayName(vehicle)}`}
             >
               <CarThumb photo={vehicle.photoDataUrl} />
               <span className="car-copy">
-                <span className="car-title">{vehicle.name}</span>
+                <span className="car-title">{carDisplayName(vehicle)}</span>
                 {primary && <span className="car-sub">Primary</span>}
               </span>
               <span className="car-chev" aria-hidden="true">
@@ -219,6 +236,8 @@ export function SettingsScreen({
           <span className="row-control">
             <span className="affix">S$</span>
             <input
+              ref={rateRef}
+              id="home-electricity-rate"
               aria-label="Home electricity rate"
               inputMode="decimal"
               placeholder="0.30"
@@ -288,7 +307,7 @@ export function SettingsScreen({
           key={editing.id}
           vehicle={editing}
           primary={editing.id === settings.primaryVehicleId}
-          canRemove={settings.vehicles.length >= 2}
+          canRemove={settings.vehicles.length >= 1}
           onClose={() => setEditingId(null)}
           onSave={saveCar}
           onRemove={() => onRemoveVehicle(editing.id)}

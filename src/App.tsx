@@ -6,6 +6,7 @@ import { AddCarSheet, EditCarSheet } from "./components/CarSheets";
 import { ConfirmSheet } from "./components/ConfirmSheet";
 import { HomeScreen } from "./components/HomeScreen";
 import { InsightsScreen } from "./components/InsightsScreen";
+import { LogsScreen } from "./components/LogsScreen";
 import { SessionForm } from "./components/SessionForm";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { TabBar } from "./components/TabBar";
@@ -16,15 +17,16 @@ import { applySample } from "./sample";
 import { hydrateNativeDatabase, isPersistent, loadDatabase, normalizeSettings, saveDatabase } from "./storage";
 import { withCustomProvider } from "./providers";
 import { providerById, type Database, type Session, type Settings } from "./types";
-import { defaultVehicleId, needsCarSetup, primaryAfterRemoval, resolveVehicleId, withAddedCar } from "./vehicles";
+import { carDisplayName, defaultVehicleId, needsCarSetup, resolveVehicleId, settingsAfterCarRemoval, withAddedCar } from "./vehicles";
 
 type CarSheetState = { mode: "add"; then: "home" | "charge" } | { mode: "edit"; id: string };
 
 type Screen =
   | { name: "home" }
+  | { name: "logs" }
   | { name: "insights" }
-  | { name: "settings"; back: "home" | "insights" }
-  | { name: "form"; id: string | null };
+  | { name: "settings"; back: "home" | "insights" | "logs"; focus?: "home-rate"; addCar?: boolean }
+  | { name: "form"; id: string | null; back: "home" | "logs" };
 
 interface ConfirmState {
   title: string;
@@ -74,6 +76,7 @@ export default function App() {
   useEffect(() => {
     const titles: Record<Screen["name"], string> = {
       home: "Charge Log",
+      logs: "Logs · Charge Log",
       insights: "Insights · Charge Log",
       settings: "Settings · Charge Log",
       form: screen.name === "form" && screen.id ? "Edit session · Charge Log" : "Add a charge · Charge Log",
@@ -115,8 +118,14 @@ export default function App() {
     setToast(message);
   }
 
-  function openSettings(back: "home" | "insights") {
-    setScreen({ name: "settings", back });
+  function openSettings(back: "home" | "insights" | "logs", extra?: { focus?: "home-rate"; addCar?: boolean }) {
+    setScreen({ name: "settings", back, ...extra });
+  }
+
+  function selectCar(id: string) {
+    const current = databaseRef.current;
+    if (!current.settings.vehicles.some((vehicle) => vehicle.id === id)) return;
+    updateSettings({ primaryVehicleId: id, lastVehicleId: id });
   }
 
   function saveSession(session: Session, homeRate?: number | null) {
@@ -133,7 +142,7 @@ export default function App() {
     if (session.providerName) settings = withCustomProvider(settings, session.providerName).settings;
     persist({ ...current, sessions, settings });
     void hapticLight();
-    setScreen({ name: "home" });
+    setScreen(screen.name === "form" && screen.back === "logs" ? { name: "logs" } : { name: "home" });
     show("Saved");
   }
 
@@ -148,7 +157,7 @@ export default function App() {
       danger: true,
       onConfirm: () => {
         persist({ ...database, sessions: database.sessions.filter((item) => item.id !== id) });
-        setScreen({ name: "home" });
+        setScreen(screen.name === "form" && screen.back === "logs" ? { name: "logs" } : { name: "home" });
         show("Session deleted");
       },
     });
@@ -239,7 +248,7 @@ export default function App() {
       setCarSheet({ mode: "add", then: "charge" });
       return;
     }
-    setScreen({ name: "form", id: null });
+    setScreen({ name: "form", id: null, back: screen.name === "logs" ? "logs" : "home" });
   }
 
   function addCar(draft: CarDraft, photo: string | null, then: "home" | "charge") {
@@ -258,15 +267,18 @@ export default function App() {
       batteryKwh: next.batteryKwh,
     });
     setCarSheet(null);
-    if (then === "charge") setScreen({ name: "form", id: null });
+    if (then === "charge") setScreen({ name: "form", id: null, back: "home" });
   }
 
-  function saveCar(draft: CarDraft, photo: string | null, makePrimary: boolean) {
+  function saveCar(draft: CarDraft, photo: string | null, makePrimary: boolean, nickname = "") {
     if (carSheet?.mode !== "edit") return;
     const current = database.settings.vehicles.find((item) => item.id === carSheet.id);
     if (!current) return;
-    const vehicle = applyCarDraft(current, draft, photo);
+    const vehicle = applyCarDraft({ ...current, nickname: nickname.trim() || undefined }, draft, photo);
     if (!vehicle) return;
+    const trimmed = nickname.trim().slice(0, 40);
+    if (trimmed) vehicle.nickname = trimmed;
+    else delete vehicle.nickname;
     updateSettings({
       vehicles: database.settings.vehicles.map((item) => (item.id === current.id ? vehicle : item)),
       ...(makePrimary ? { primaryVehicleId: current.id } : {}),
@@ -277,20 +289,30 @@ export default function App() {
   function removeVehicle(id: string) {
     const settings = database.settings;
     const vehicle = settings.vehicles.find((item) => item.id === id);
-    if (!vehicle || settings.vehicles.length < 2) return;
-    const remaining = settings.vehicles.filter((item) => item.id !== id);
-    const primaryVehicleId = primaryAfterRemoval(settings.vehicles, id, settings.primaryVehicleId);
-    const legacyVehicleId = settings.legacyVehicleId === id ? primaryVehicleId : settings.legacyVehicleId;
-    const nextPrimary = remaining.find((item) => item.id === primaryVehicleId) ?? remaining[0];
+    if (!vehicle) return;
+    const next = settingsAfterCarRemoval(settings, id);
+    const nextPrimary = next.vehicles.find((item) => item.id === next.primaryVehicleId) ?? next.vehicles[0] ?? null;
     const count = database.sessions.filter((session) => resolveVehicleId(session, settings) === id).length;
-    const apply = () => updateSettings({ vehicles: remaining, primaryVehicleId, legacyVehicleId });
+    const apply = () => {
+      const fallback = next.primaryVehicleId;
+      const sessions = fallback
+        ? database.sessions.map((session) =>
+            resolveVehicleId(session, settings) === id ? { ...session, vehicleId: fallback } : session,
+          )
+        : database.sessions.map((session) =>
+            resolveVehicleId(session, settings) === id ? { ...session, vehicleId: null } : session,
+          );
+      persist({ sessions, settings: next });
+    };
     if (count === 0) {
       apply();
       return;
     }
     ask({
-      title: `Remove ${vehicle.name}?`,
-      body: `${count} ${count === 1 ? "session moves" : "sessions move"} to ${nextPrimary.name}.`,
+      title: `Remove ${carDisplayName(vehicle)}?`,
+      body: nextPrimary
+        ? `${count} ${count === 1 ? "session moves" : "sessions move"} to ${carDisplayName(nextPrimary)}.`
+        : `${count} ${count === 1 ? "session stays" : "sessions stay"} on this phone.`,
       confirmLabel: "Remove",
       danger: true,
       onConfirm: apply,
@@ -300,7 +322,7 @@ export default function App() {
   const editing = screen.name === "form" ? database.sessions.find((session) => session.id === screen.id) ?? null : null;
   const editingCar =
     carSheet?.mode === "edit" ? database.settings.vehicles.find((vehicle) => vehicle.id === carSheet.id) ?? null : null;
-  const showTabs = screen.name !== "form";
+  const showTabs = screen.name === "home";
 
   useEffect(() => {
     if (carSheet?.mode === "edit" && !editingCar) setCarSheet(null);
@@ -313,12 +335,23 @@ export default function App() {
           sessions={database.sessions}
           settings={database.settings}
           storageWarning={storageWarning}
-          onEdit={(id) => setScreen({ name: "form", id })}
           onAdd={openCharge}
           onSample={loadSample}
           onSettings={() => openSettings("home")}
           onSetupCar={() => setCarSheet({ mode: "add", then: "home" })}
-          onEditCar={(id) => setCarSheet({ mode: "edit", id })}
+          onSelectCar={selectCar}
+          onLogs={() => setScreen({ name: "logs" })}
+          onInsights={() => setScreen({ name: "insights" })}
+          onHomeCharging={() => openSettings("home", { focus: "home-rate" })}
+        />
+      )}
+      {screen.name === "logs" && (
+        <LogsScreen
+          sessions={database.sessions}
+          settings={database.settings}
+          onBack={() => setScreen({ name: "home" })}
+          onAdd={openCharge}
+          onEdit={(id) => setScreen({ name: "form", id, back: "logs" })}
         />
       )}
       {screen.name === "insights" && (
@@ -326,7 +359,7 @@ export default function App() {
           sessions={database.sessions}
           settings={database.settings}
           onAdd={openCharge}
-          onSettings={() => openSettings("insights")}
+          onBack={() => setScreen({ name: "home" })}
         />
       )}
       {screen.name === "settings" && (
@@ -335,7 +368,13 @@ export default function App() {
           sessionCount={database.sessions.length}
           onChange={updateSettings}
           onRemoveVehicle={removeVehicle}
-          onClose={() => setScreen(screen.back === "insights" ? { name: "insights" } : { name: "home" })}
+          onClose={() =>
+            setScreen(
+              screen.back === "insights" ? { name: "insights" } : screen.back === "logs" ? { name: "logs" } : { name: "home" },
+            )
+          }
+          focusHomeRate={screen.focus === "home-rate"}
+          startAdding={screen.addCar === true}
           onExport={exportCsv}
           onImport={(file) => void importCsv(file)}
           onSample={loadSample}
@@ -359,8 +398,9 @@ export default function App() {
           initialVehicleId={defaultVehicleId(database.settings, screen.id ? editing : null)}
           onRememberProvider={rememberProvider}
           onClose={(dirty) => {
+            const back = screen.back === "logs" ? { name: "logs" as const } : { name: "home" as const };
             if (!dirty) {
-              setScreen({ name: "home" });
+              setScreen(back);
               return;
             }
             ask({
@@ -368,7 +408,7 @@ export default function App() {
               body: "What you've entered won't be saved.",
               confirmLabel: "Discard",
               danger: true,
-              onConfirm: () => setScreen({ name: "home" }),
+              onConfirm: () => setScreen(back),
             });
           }}
           onSave={(session, homeRate) => saveSession(session, homeRate)}
@@ -380,8 +420,7 @@ export default function App() {
 
       {showTabs && (
         <TabBar
-          active={screen.name === "home" || screen.name === "insights" ? screen.name : null}
-          onHome={() => setScreen({ name: "home" })}
+          onLogs={() => setScreen({ name: "logs" })}
           onAdd={openCharge}
           onInsights={() => setScreen({ name: "insights" })}
         />
@@ -401,7 +440,7 @@ export default function App() {
           key={editingCar.id}
           vehicle={editingCar}
           primary={editingCar.id === database.settings.primaryVehicleId}
-          canRemove={database.settings.vehicles.length >= 2}
+          canRemove={database.settings.vehicles.length >= 1}
           onClose={() => setCarSheet(null)}
           onSave={saveCar}
           onRemove={() => removeVehicle(editingCar.id)}

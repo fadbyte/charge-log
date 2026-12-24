@@ -1,3 +1,33 @@
+export function IconSliders() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+      <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+      <circle cx="16" cy="7" r="2.2" />
+      <circle cx="8" cy="17" r="2.2" />
+    </svg>
+  );
+}
+
+export function IconLogs() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M7 3.8h7.2L19 8.6V20a1.4 1.4 0 0 1-1.4 1.4H7A1.4 1.4 0 0 1 5.6 20V5.2A1.4 1.4 0 0 1 7 3.8Z" />
+      <path d="M14.2 3.8V8.6H19" />
+      <path d="M8.6 12.2h6.8M8.6 15.6h6.8" />
+    </svg>
+  );
+}
+
+export function IconHomeBolt() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4.4 11.2 12 4.6l7.6 6.6" />
+      <path d="M6.4 10.4V19h11.2v-8.6" />
+      <path d="M12.8 11.2 10.4 15h3.2L11.2 18.8" />
+    </svg>
+  );
+}
+
 export function IconGear() {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">

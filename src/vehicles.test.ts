@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Settings, Vehicle } from "./types";
-import { isPlaceholderCar, primaryAfterRemoval, withAddedCar } from "./vehicles";
+import {
+  carDisplayName,
+  isPlaceholderCar,
+  primaryAfterRemoval,
+  settingsAfterCarRemoval,
+  withAddedCar,
+} from "./vehicles";
 
 const cars: Vehicle[] = [
   { id: "a", name: "A", batteryKwh: 60 },
@@ -17,6 +23,45 @@ describe("primary after removal", () => {
 
   it("leaves a different primary in place", () => {
     expect(primaryAfterRemoval(cars, "a", "b")).toBe("b");
+  });
+
+  it("returns a blank primary when the last car is removed", () => {
+    expect(primaryAfterRemoval([{ id: "only", name: "Only", batteryKwh: 60 }], "only", "only")).toBe("");
+  });
+});
+
+describe("car display name", () => {
+  it("prefers a nickname, then Make Model, then My EV", () => {
+    expect(carDisplayName({ id: "y", name: "Tesla Model Y", batteryKwh: 60, brand: "Tesla", model: "Model Y", nickname: "Daily" })).toBe(
+      "Daily",
+    );
+    expect(carDisplayName({ id: "y", name: "Tesla Model Y", batteryKwh: 60, brand: "Tesla", model: "Model Y", nickname: "  " })).toBe(
+      "Tesla Model Y",
+    );
+    expect(carDisplayName({ id: "y", name: "Tesla Model Y", batteryKwh: 60, brand: "Tesla", model: "Model Y" })).toBe("Tesla Model Y");
+    expect(carDisplayName({ id: "car-default", name: "Car", batteryKwh: 60 })).toBe("My EV");
+    expect(carDisplayName(null)).toBe("My EV");
+  });
+});
+
+describe("deleting the active car", () => {
+  it("switches to the next saved car, or My EV when none remain", () => {
+    const two = settings(
+      [
+        { id: "y", name: "Tesla Model Y", batteryKwh: 60, brand: "Tesla", model: "Model Y" },
+        { id: "seal", name: "BYD Seal", batteryKwh: 82.5, brand: "BYD", model: "Seal" },
+      ],
+      "y",
+    );
+    const afterFirst = settingsAfterCarRemoval(two, "y");
+    expect(afterFirst.vehicles.map((vehicle) => vehicle.id)).toEqual(["seal"]);
+    expect(afterFirst.primaryVehicleId).toBe("seal");
+    expect(carDisplayName(afterFirst.vehicles[0])).toBe("BYD Seal");
+
+    const last = settingsAfterCarRemoval(afterFirst, "seal");
+    expect(last.vehicles).toEqual([]);
+    expect(last.primaryVehicleId).toBe("");
+    expect(carDisplayName(null)).toBe("My EV");
   });
 });
 
