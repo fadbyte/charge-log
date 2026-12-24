@@ -10,7 +10,7 @@ const failures = [];
 const worker = await (await browser.newContext()).request.get(new URL("sw.js", base).href);
 const workerText = await worker.text();
 if (!worker.ok()) failures.push(`service worker status ${worker.status()}`);
-if (!workerText.includes("charge-log-v14")) failures.push("service worker is missing charge-log-v14");
+if (!workerText.includes("charge-log-v15")) failures.push("service worker is missing charge-log-v15");
 
 const longStreet = "123 An Extraordinarily Long Street Name That Should Ellipsize, West Coast Plaza, Singapore 127371";
 const mall = "City Square Mall, 180 Kitchener Rd, Singapore 208539";

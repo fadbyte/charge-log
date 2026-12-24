@@ -33,9 +33,9 @@ function textFiles(dir: string): string[] {
 }
 
 describe("v10 raised Add button", () => {
-  it("caches the service worker as charge-log-v14", () => {
+  it("caches the service worker as charge-log-v15", () => {
     const config = readFileSync("vite.config.ts", "utf8");
-    expect(config).toContain('cacheId: "charge-log-v14"');
+    expect(config).toContain('cacheId: "charge-log-v15"');
     expect(config.includes(retiredCache)).toBe(false);
   });
 
@@ -60,8 +60,9 @@ describe("v10 raised Add button", () => {
     expect(css).toContain("--add-ink: #062016;");
     expect(css).toContain("0 8px 22px rgba(12, 107, 77, 0.32)");
     expect(css).toContain("0 8px 24px rgba(34, 197, 139, 0.34)");
-    expect(css).toContain("calc(128px + env(safe-area-inset-bottom))");
-    expect(css).toContain("top: -24px;");
+    expect(css).toContain("calc(141px + env(safe-area-inset-bottom))");
+    expect(css).toContain("top: -37px;");
+    expect(css).toContain("top: -41px;");
     expect(css).toContain("left: 50%;");
     expect(css).toContain("transform: translateX(-50%);");
     expect(css).toContain("width: 60px;");

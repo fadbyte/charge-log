@@ -45,4 +45,23 @@ describe("Car-Hero Home redesign", () => {
     expect(home).not.toMatch(/tariff/i);
     expect(logs).not.toMatch(/tariff/i);
   });
+
+  it("places the Time to charge reminder below the grouped Home card", () => {
+    const garage = home.indexOf('aria-label="Garage"');
+    const bento = home.indexOf('className="home-bento"');
+    const group = home.indexOf('className="card group home-group"');
+    const nudge = home.indexOf("Time to charge?");
+    expect(garage).toBeGreaterThan(-1);
+    expect(bento).toBeGreaterThan(garage);
+    expect(group).toBeGreaterThan(bento);
+    expect(nudge).toBeGreaterThan(group);
+  });
+
+  it("keeps the dark garage floor glow behind the car and spaces the back chevron", () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    expect(css).toMatch(/\[data-theme="dark"\] \.garage-floor \{[\s\S]*?z-index: 0;/);
+    expect(css).toMatch(/\.garage-visual \{[\s\S]*?z-index: 1;/);
+    expect(css).toMatch(/\.garage-render, \.garage-photo, \.garage-silhouette \{[\s\S]*?z-index: 1;/);
+    expect(css).toMatch(/\.back \{[\s\S]*?gap: 4px;/);
+  });
 });

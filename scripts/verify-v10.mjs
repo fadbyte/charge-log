@@ -16,7 +16,7 @@ function near(actual, expected, tolerance, label) {
 const worker = await (await browser.newContext()).request.get(new URL("sw.js", base).href);
 const workerText = await worker.text();
 if (!worker.ok()) failures.push(`service worker status ${worker.status()}`);
-if (!workerText.includes("charge-log-v14")) failures.push("service worker is missing charge-log-v14");
+if (!workerText.includes("charge-log-v15")) failures.push("service worker is missing charge-log-v15");
 if (workerText.includes(["charge-log", "v9"].join("-"))) failures.push("service worker still mentions the retired cache");
 
 for (const theme of ["light", "dark"]) {
