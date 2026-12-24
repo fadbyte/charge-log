@@ -1,8 +1,8 @@
 import { carMakeModel } from "./vehicles";
 import type { Vehicle } from "./types";
 
-export const MODEL_Y_DARK = "cars/model-y-dark.png";
-export const MODEL_Y_LIGHT = "cars/model-y-light.png";
+export const MODEL_Y_DARK = "cars/model-y-dark.webp";
+export const MODEL_Y_LIGHT = "cars/model-y-light.webp";
 
 export const SILHOUETTE_IDS = [
   "tesla-model-3",

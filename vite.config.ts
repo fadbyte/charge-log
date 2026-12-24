@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
               // Registration lives in src/swUpdate.ts so iOS can check for a new worker
               // on launch and reload once, without the plugin's unguarded reload.
               injectRegister: false,
-              includeAssets: ["favicon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "cars/model-y-dark.png", "cars/model-y-light.png"],
+              includeAssets: ["favicon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "cars/model-y-dark.webp", "cars/model-y-light.webp"],
               manifest: {
                 name: "Charge Log",
                 short_name: "Charge Log",
@@ -42,11 +42,11 @@ export default defineConfig(({ mode }) => {
                 ],
               },
               workbox: {
-                cacheId: "charge-log-v15",
+                cacheId: "charge-log-v16",
                 skipWaiting: true,
                 clientsClaim: true,
                 cleanupOutdatedCaches: true,
-                globPatterns: ["**/*.{js,css,html,svg,png,ico,webmanifest,woff,woff2}"],
+                globPatterns: ["**/*.{js,css,html,svg,png,webp,ico,webmanifest,woff,woff2}"],
                 navigateFallback: "/charge-log/index.html",
                 navigateFallbackAllowlist: [/^\/charge-log\/?/],
                 navigateFallbackDenylist: [/\/(privacy|support)\.html$/],

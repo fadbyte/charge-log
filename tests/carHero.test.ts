@@ -39,8 +39,8 @@ describe("Car-Hero Home redesign", () => {
   });
 
   it("loads Model Y renders from BASE_URL for Pages and Capacitor", () => {
-    expect(visuals).toContain("cars/model-y-dark.png");
-    expect(visuals).toContain("cars/model-y-light.png");
+    expect(visuals).toContain("cars/model-y-dark.webp");
+    expect(visuals).toContain("cars/model-y-light.webp");
     expect(visuals).toContain("import.meta.env.BASE_URL");
     expect(home).not.toMatch(/tariff/i);
     expect(logs).not.toMatch(/tariff/i);
