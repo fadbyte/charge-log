@@ -31,4 +31,24 @@ describe("studio backdrop knockout", () => {
     expect(data[body + 3]).toBe(255);
     expect(data[body]).toBe(250);
   });
+
+  it("keeps dark tire pixels on a dark studio floor", () => {
+    const width = 9;
+    const height = 7;
+    const data = fill(width, height, [20, 25, 23, 255]);
+    // Distance from the floor is about 28: inside the old 34 fill, outside the dark 22 fill.
+    for (let y = 2; y <= 5; y += 1) {
+      for (let x = 3; x <= 5; x += 1) {
+        const i = (y * width + x) * 4;
+        data[i] = 36;
+        data[i + 1] = 41;
+        data[i + 2] = 39;
+      }
+    }
+    knockoutStudioBackdrop(data, width, height);
+    expect(data[3]).toBe(0);
+    const tire = (4 * width + 4) * 4;
+    expect(data[tire + 3]).toBe(255);
+    expect(data[tire]).toBe(36);
+  });
 });

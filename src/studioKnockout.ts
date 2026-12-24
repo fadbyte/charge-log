@@ -13,7 +13,7 @@ export function knockoutStudioBackdrop(
   data: Uint8ClampedArray,
   width: number,
   height: number,
-  tolerance = 34,
+  tolerance?: number,
 ): void {
   if (width < 2 || height < 2) return;
   const corners = [0, width - 1, (height - 1) * width, height * width - 1];
@@ -28,6 +28,8 @@ export function knockoutStudioBackdrop(
   r = Math.round(r / 4);
   g = Math.round(g / 4);
   b = Math.round(b / 4);
+  // Dark studio floors sit close to tire rubber, so a wide fill would eat the wheels.
+  const limit = tolerance ?? (0.2126 * r + 0.7152 * g + 0.0722 * b < 64 ? 22 : 34);
 
   const seen = new Uint8Array(width * height);
   const stack: number[] = [];
@@ -36,7 +38,7 @@ export function knockoutStudioBackdrop(
     const index = y * width + x;
     if (seen[index]) return;
     seen[index] = 1;
-    if (colorDist(data, index, r, g, b) > tolerance) return;
+    if (colorDist(data, index, r, g, b) > limit) return;
     stack.push(index);
   };
   for (let x = 0; x < width; x += 1) {

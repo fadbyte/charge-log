@@ -147,32 +147,6 @@ export function HomeScreen({
         </div>
       </section>
 
-      {nudge && (
-        <section className="nudge home-nudge" aria-label="Pattern nudge">
-          <span className="nudge-icon" aria-hidden="true">
-            <IconClock />
-          </span>
-          <span className="nudge-copy">
-            <span className="nudge-title">Time to charge?</span>
-            <span className="nudge-body">{nudge.body}</span>
-            <button type="button" className="nudge-link" onClick={onAdd}>
-              Log charge
-            </button>
-          </span>
-          <button
-            type="button"
-            className="nudge-x"
-            aria-label="Dismiss"
-            onClick={() => {
-              writeNudgeDismissal(nudge.latestStartedAt);
-              setDismissedNudge(nudge.latestStartedAt);
-            }}
-          >
-            <IconDismiss />
-          </button>
-        </section>
-      )}
-
       <div className="home-bento">
         <button type="button" className="bento-card" onClick={onInsights}>
           <span className="bento-kicker">THIS MONTH</span>
@@ -231,6 +205,32 @@ export function HomeScreen({
           </span>
         </button>
       </section>
+
+      {nudge && (
+        <section className="nudge home-nudge" aria-label="Pattern nudge">
+          <span className="nudge-icon" aria-hidden="true">
+            <IconClock />
+          </span>
+          <span className="nudge-copy">
+            <span className="nudge-title">Time to charge?</span>
+            <span className="nudge-body">{nudge.body}</span>
+            <button type="button" className="nudge-link" onClick={onAdd}>
+              Log charge
+            </button>
+          </span>
+          <button
+            type="button"
+            className="nudge-x"
+            aria-label="Dismiss"
+            onClick={() => {
+              writeNudgeDismissal(nudge.latestStartedAt);
+              setDismissedNudge(nudge.latestStartedAt);
+            }}
+          >
+            <IconDismiss />
+          </button>
+        </section>
+      )}
 
       {noSessions && (
         <div className="sample-wrap home-sample">
