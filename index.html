@@ -17,6 +17,13 @@
         document.documentElement.style.colorScheme = theme;
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute("content", theme === "dark" ? "#000000" : "#FFFFFF");
+        var preload = document.createElement("link");
+        preload.rel = "preload";
+        preload.as = "image";
+        preload.type = "image/webp";
+        preload.setAttribute("fetchpriority", "high");
+        preload.href = "%BASE_URL%cars/model-y-" + theme + ".webp";
+        document.head.appendChild(preload);
       })();
     </script>
     <meta name="description" content="A simple log of what EV charging costs." />
