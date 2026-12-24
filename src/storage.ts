@@ -78,11 +78,13 @@ function optionalLabel(value: unknown): string | undefined {
   return trimmed || undefined;
 }
 
-/** Keep small image data URLs. Anything else is dropped so a bad value cannot bloat storage. */
+/** Keep compressed image data URLs. Anything else is dropped so a bad value cannot bloat storage. */
+export const PHOTO_DATA_URL_LIMIT = 400_000;
+
 function optionalPhoto(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
-  if (!trimmed.startsWith("data:image/") || trimmed.length > 180_000) return undefined;
+  if (!trimmed.startsWith("data:image/") || trimmed.length > PHOTO_DATA_URL_LIMIT) return undefined;
   return trimmed;
 }
 
@@ -98,9 +100,11 @@ function normalizeVehicle(value: unknown, fallbackPack: number): Vehicle | null 
   };
   const brand = optionalLabel(row.brand);
   const model = optionalLabel(row.model);
+  const nickname = optionalLabel(row.nickname);
   const photoDataUrl = optionalPhoto(row.photoDataUrl);
   if (brand) vehicle.brand = brand;
   if (model) vehicle.model = model;
+  if (nickname) vehicle.nickname = nickname;
   if (photoDataUrl) vehicle.photoDataUrl = photoDataUrl;
   return vehicle;
 }

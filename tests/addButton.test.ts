@@ -33,9 +33,9 @@ function textFiles(dir: string): string[] {
 }
 
 describe("v10 raised Add button", () => {
-  it("caches the service worker as charge-log-v13", () => {
+  it("caches the service worker as charge-log-v14", () => {
     const config = readFileSync("vite.config.ts", "utf8");
-    expect(config).toContain('cacheId: "charge-log-v13"');
+    expect(config).toContain('cacheId: "charge-log-v14"');
     expect(config.includes(retiredCache)).toBe(false);
   });
 
@@ -53,21 +53,24 @@ describe("v10 raised Add button", () => {
     const icon = readFileSync("src/components/Icons.tsx", "utf8");
     const plus = icon.slice(icon.indexOf("export function IconPlus"), icon.indexOf("export function IconBack"));
     expect(css).toContain("--tabbar-bg: rgba(255, 255, 255, 0.94);");
-    expect(css).toContain("--tabbar-bg: rgba(28, 28, 30, 0.94);");
+    expect(css).toContain("--tabbar-bg: rgba(20, 20, 22, 0.94);");
     expect(css).toContain("--add-fill: #0C6B4D;");
     expect(css).toContain("--add-ink: #FFFFFF;");
     expect(css).toContain("--add-fill: #22C58B;");
     expect(css).toContain("--add-ink: #062016;");
-    expect(css).toContain("0 0 0 3px #F5F5F7, 0 6px 18px rgba(12, 107, 77, 0.28)");
-    expect(css).toContain("0 0 0 3px #000000, 0 6px 20px rgba(34, 197, 139, 0.26)");
-    expect(css).toContain("calc(112px + env(safe-area-inset-bottom))");
-    expect(css).toContain("top: -33px;");
+    expect(css).toContain("0 8px 22px rgba(12, 107, 77, 0.32)");
+    expect(css).toContain("0 8px 24px rgba(34, 197, 139, 0.34)");
+    expect(css).toContain("calc(128px + env(safe-area-inset-bottom))");
+    expect(css).toContain("top: -24px;");
     expect(css).toContain("left: 50%;");
     expect(css).toContain("transform: translateX(-50%);");
-    expect(css).toContain("width: 54px;");
-    expect(css).toContain("height: 54px;");
+    expect(css).toContain("width: 60px;");
+    expect(css).toContain("height: 60px;");
+    expect(css).toContain("width: 68px;");
+    expect(css).toContain("height: 68px;");
     expect(css).toContain("border-radius: 50%;");
     expect(css).toContain("overflow: visible;");
+    expect(css).toContain("backdrop-filter: saturate(180%) blur(20px);");
     expect(plus).toContain('width="26"');
     expect(plus).toContain('height="26"');
     expect(plus).toContain('viewBox="0 0 24 24"');

@@ -2,31 +2,34 @@ import { useState } from "react";
 import { buildExpandedInsights, type BrandSlice, type PlaceRow, type PowerColumn } from "../expandedInsights";
 import { petrolComparison } from "../stats";
 import type { Session, Settings } from "../types";
-import { IconChevronRight, IconGear } from "./Icons";
+import { carDisplayName, primaryVehicle } from "../vehicles";
+import { IconBack, IconChevronRight } from "./Icons";
 import { PlaceSheet } from "./PlaceSheet";
 
 export function InsightsScreen({
   sessions,
   settings,
   onAdd,
-  onSettings,
+  onBack,
 }: {
   sessions: Session[];
   settings: Settings;
   onAdd: () => void;
-  onSettings: () => void;
+  onBack: () => void;
 }) {
   const model = sessions.length > 0 ? buildExpandedInsights(sessions, settings) : null;
   const fuel = model ? petrolComparison(sessions, settings) : null;
   const [place, setPlace] = useState<PlaceRow | null>(null);
+  const carName = carDisplayName(primaryVehicle(settings));
   return (
-    <div className="page">
-      <header className="topbar">
-        <h1 className="large-title">Insights</h1>
-        <button type="button" className="icon-btn" aria-label="Settings" onClick={onSettings}>
-          <IconGear />
+    <div className="page page-sub">
+      <header className="sub-nav">
+        <button type="button" className="back" onClick={onBack}>
+          <IconBack />
+          {carName}
         </button>
       </header>
+      <h1 className="sub-title">Insights</h1>
 
       {model == null ? (
         <div className="empty">

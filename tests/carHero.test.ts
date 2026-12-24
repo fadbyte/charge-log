@@ -1,0 +1,48 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+describe("Car-Hero Home redesign", () => {
+  const home = readFileSync("src/components/HomeScreen.tsx", "utf8");
+  const logs = readFileSync("src/components/LogsScreen.tsx", "utf8");
+  const insights = readFileSync("src/components/InsightsScreen.tsx", "utf8");
+  const settings = readFileSync("src/components/SettingsScreen.tsx", "utf8");
+  const tabs = readFileSync("src/components/TabBar.tsx", "utf8");
+  const app = readFileSync("src/App.tsx", "utf8");
+  const visuals = readFileSync("src/carVisuals.ts", "utf8");
+  const sheets = readFileSync("src/components/CarSheets.tsx", "utf8");
+
+  it("renders the Home bento, grouped rows, and Add charge bottom bar", () => {
+    expect(home).toContain("THIS MONTH");
+    expect(home).toContain("CHEAPEST CHARGER");
+    expect(home).toContain("Recent Charges");
+    expect(home).toContain("Home Charging");
+    expect(home).toContain("+ Add another car");
+    expect(tabs).toContain("Add charge");
+    expect(tabs).not.toContain(">Add<");
+    expect(tabs).toContain("Logs");
+    expect(tabs).toContain("Insights");
+    expect(app).toContain('showTabs = screen.name === "home"');
+  });
+
+  it("keeps Logs filters and back nav, and Insights back nav with fuel copy", () => {
+    expect(logs).toContain("LOGS_FILTERS");
+    expect(logs).toContain("{carName}");
+    expect(logs).toContain("Logs");
+    expect(insights).toContain("{carName}");
+    expect(insights).toContain("petrolComparison(sessions, settings)");
+    expect(insights).toContain("fuel.kicker");
+    expect(insights).not.toContain("By car");
+    expect(settings).toContain("{carName}");
+    expect(sheets).toContain("Upload car photo");
+    expect(sheets).toContain("Remove photo");
+    expect(sheets).toContain("Nickname");
+  });
+
+  it("loads Model Y renders from BASE_URL for Pages and Capacitor", () => {
+    expect(visuals).toContain("cars/model-y-dark.png");
+    expect(visuals).toContain("cars/model-y-light.png");
+    expect(visuals).toContain("import.meta.env.BASE_URL");
+    expect(home).not.toMatch(/tariff/i);
+    expect(logs).not.toMatch(/tariff/i);
+  });
+});

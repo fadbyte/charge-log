@@ -225,6 +225,8 @@ export function applyCarDraft(vehicle: Vehicle, draft: CarDraft, photo: string |
   const next: Vehicle = { id: vehicle.id, name, batteryKwh: vehicle.batteryKwh };
   if (brand) next.brand = brand;
   if (model) next.model = model;
+  const nickname = vehicle.nickname?.trim();
+  if (nickname) next.nickname = nickname.slice(0, 40);
   if (photo) next.photoDataUrl = photo;
   return next;
 }

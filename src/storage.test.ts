@@ -100,6 +100,11 @@ describe("storage migration", () => {
       model: "Model Y",
       photoDataUrl: photo,
     });
+    expect(
+      normalizeSettings({
+        vehicles: [{ id: "n", name: "Tesla Model Y", batteryKwh: 60, nickname: "  Daily  " }],
+      }).vehicles[0].nickname,
+    ).toBe("Daily");
     expect(settings.batteryKwh).toBe(75);
     expect(settings.vehicles[1]).toEqual({ id: "leaf", name: "Leaf", batteryKwh: 60, brand: "Nissan", model: "Leaf" });
     expect(settings.vehicles[2]).toEqual({ id: "bad", name: "Nope", batteryKwh: 60 });
@@ -107,7 +112,7 @@ describe("storage migration", () => {
   });
 
   it("drops an oversized photo and ignores a non-image data url", () => {
-    const huge = `data:image/jpeg;base64,${"a".repeat(180_000)}`;
+    const huge = `data:image/jpeg;base64,${"a".repeat(400_000)}`;
     const settings = normalizeSettings({
       vehicles: [
         { id: "a", name: "A", batteryKwh: 60, photoDataUrl: huge },

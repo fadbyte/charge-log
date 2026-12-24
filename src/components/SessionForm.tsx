@@ -648,7 +648,7 @@ export function SessionForm({
                     setForm((current) => ({ ...current, vehicleId: vehicle.id }));
                   }}
                 >
-                  {vehicle.name}
+                  {vehicle.nickname?.trim() || vehicle.name}
                 </button>
               );
             })}

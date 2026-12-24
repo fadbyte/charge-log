@@ -37,7 +37,9 @@ export interface Vehicle {
   batteryKwh: number;
   brand?: string;
   model?: string;
-  /** Square JPEG data URL. Optional, and only stored on this phone. */
+  /** Optional custom label. Blank falls back to Make + Model, then My EV. */
+  nickname?: string;
+  /** JPEG or WebP data URL. Optional, and only stored on this phone. */
   photoDataUrl?: string;
 }
 

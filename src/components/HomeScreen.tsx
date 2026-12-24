@@ -1,290 +1,273 @@
-import { Fragment, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { buildHomeDashboard } from "../homeModel";
 import { buildPatternNudge, readNudgeDismissal, writeNudgeDismissal } from "../nudge";
+import type { PlaceRow } from "../expandedInsights";
+import type { Session, Settings, Vehicle } from "../types";
+import { carDisplayName, carSwitcherMeta, listVehicles, primaryVehicle } from "../vehicles";
+import { CarVisual } from "./CarVisual";
 import {
-  currencySymbol,
-  formatDay,
-  formatKwh,
-  formatKwhCompact,
-  formatMoney,
-  knownEnergy,
-  META_SEPARATOR,
-  metaSegments,
-  recentExtraSegments,
-} from "../format";
-import { placeTitle } from "../places";
-import { brandLabel } from "../providers";
-import { buildHome } from "../stats";
-import { providerById, type Session, type Settings, type Vehicle } from "../types";
-import { hasRealCar, hasSeveralCars, listVehicles, primaryVehicle, resolveVehicle, resolveVehicleId } from "../vehicles";
-import { CarThumb } from "./CarThumb";
-import { IconCarPlus, IconChevronRight, IconClock, IconDismiss, IconGear } from "./Icons";
-import { SpendChart } from "./SpendChart";
+  IconCar,
+  IconCheck,
+  IconChevron,
+  IconChevronRight,
+  IconClock,
+  IconDismiss,
+  IconHomeBolt,
+  IconSliders,
+} from "./Icons";
+import { PlaceSheet } from "./PlaceSheet";
+
+function useResolvedTheme(): "light" | "dark" {
+  const [theme, setTheme] = useState<"light" | "dark">(() =>
+    typeof document !== "undefined" && document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+  );
+  useEffect(() => {
+    const root = document.documentElement;
+    const sync = () => setTheme(root.dataset.theme === "dark" ? "dark" : "light");
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  }, []);
+  return theme;
+}
 
 export function HomeScreen({
   sessions,
   settings,
   storageWarning,
-  onEdit,
   onAdd,
   onSample,
   onSettings,
   onSetupCar,
-  onEditCar,
+  onSelectCar,
+  onLogs,
+  onInsights,
+  onHomeCharging,
 }: {
   sessions: Session[];
   settings: Settings;
   storageWarning: boolean;
-  onEdit: (id: string) => void;
   onAdd: () => void;
   onSample: () => void;
   onSettings: () => void;
   onSetupCar: () => void;
-  onEditCar: (id: string) => void;
+  onSelectCar: (id: string) => void;
+  onLogs: () => void;
+  onInsights: () => void;
+  onHomeCharging: () => void;
 }) {
-  const [filter, setFilter] = useState("all");
-  const [expanded, setExpanded] = useState(false);
+  const theme = useResolvedTheme();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [place, setPlace] = useState<PlaceRow | null>(null);
   const [dismissedNudge, setDismissedNudge] = useState<string | null>(() => readNudgeDismissal());
-  const many = hasSeveralCars(settings);
+  const pickerRef = useRef<HTMLDivElement>(null);
   const vehicles = listVehicles(settings);
-  const active = many && vehicles.some((vehicle) => vehicle.id === filter) ? filter : "all";
-  const filtered =
-    active === "all" ? sessions : sessions.filter((session) => resolveVehicleId(session, settings) === active);
-  const built = buildHome(filtered);
-  const model = { ...built, hasAny: sessions.length > 0 };
-  const shown = expanded ? model.recent : model.recent.slice(0, 5);
-  const currency = settings.currency;
-  const money = formatMoney(model.spend, currency);
-  const symbol = currencySymbol(currency);
-  const amount = money.slice(symbol.length);
-  const showCar = many && active === "all";
-  const noSessions = sessions.length === 0;
-  const primary = primaryVehicle(settings);
-  const stepOne = noSessions && !hasRealCar(settings);
+  const active = primaryVehicle(settings);
+  const dash = buildHomeDashboard(sessions, settings);
   const nudge = buildPatternNudge(sessions, new Date(), settings.patternNudge !== false, dismissedNudge);
+  const noSessions = sessions.length === 0;
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setPickerOpen(false);
+    }
+    function onPointer(event: MouseEvent) {
+      if (pickerRef.current && !pickerRef.current.contains(event.target as Node)) setPickerOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onPointer);
+    };
+  }, [pickerOpen]);
 
   return (
-    <div className="page">
-      <header className="topbar">
-        <h1 className="large-title">Charge Log</h1>
-        <button type="button" className="icon-btn" aria-label="Settings" onClick={onSettings}>
-          <IconGear />
+    <div className="page page-home">
+      <header className="home-top">
+        <div className="car-switch-wrap" ref={pickerRef}>
+          <button
+            type="button"
+            className="car-switch"
+            aria-haspopup="listbox"
+            aria-expanded={pickerOpen}
+            aria-label={`Car, ${dash.carName}`}
+            onClick={() => setPickerOpen((open) => !open)}
+          >
+            <span className="car-switch-badge" aria-hidden="true">
+              <IconCar size={16} />
+            </span>
+            <span className="car-switch-name">{dash.carName}</span>
+            <span className="car-switch-chev" aria-hidden="true">
+              <IconChevron direction="down" />
+            </span>
+          </button>
+          {pickerOpen && (
+            <div className="car-picker" role="listbox" aria-label="Saved cars">
+              {vehicles.map((vehicle) => (
+                <CarPickerRow
+                  key={vehicle.id}
+                  vehicle={vehicle}
+                  active={vehicle.id === active?.id}
+                  onSelect={() => {
+                    onSelectCar(vehicle.id);
+                    setPickerOpen(false);
+                  }}
+                />
+              ))}
+              <button
+                type="button"
+                className="car-picker-add"
+                onClick={() => {
+                  setPickerOpen(false);
+                  onSetupCar();
+                }}
+              >
+                + Add another car
+              </button>
+            </div>
+          )}
+        </div>
+        <button type="button" className="home-settings" aria-label="Settings" onClick={onSettings}>
+          <IconSliders />
         </button>
       </header>
 
       {storageWarning && (
-        <p className="banner">This browser isn't saving data. Sessions will disappear when you close the tab.</p>
+        <p className="banner home-banner">This browser isn't saving data. Sessions will disappear when you close the tab.</p>
       )}
 
-      {many && model.hasAny && (
-        <div className="ios-segment" role="group" aria-label="Filter by car">
-          <button type="button" className={active === "all" ? "on" : undefined} aria-pressed={active === "all"} onClick={() => setFilter("all")}>
-            All
-          </button>
-          {vehicles.map((vehicle) => (
-            <button
-              key={vehicle.id}
-              type="button"
-              className={active === vehicle.id ? "on" : undefined}
-              aria-pressed={active === vehicle.id}
-              onClick={() => setFilter(vehicle.id)}
-            >
-              {vehicle.name}
+      <section className="garage-card" aria-label="Garage">
+        <p className="garage-status">{dash.statusLine}</p>
+        <div className="garage-glow" aria-hidden="true" />
+        <div className="garage-floor" aria-hidden="true" />
+        <div className="garage-visual">
+          <CarVisual vehicle={active} theme={theme} />
+        </div>
+      </section>
+
+      {nudge && (
+        <section className="nudge home-nudge" aria-label="Pattern nudge">
+          <span className="nudge-icon" aria-hidden="true">
+            <IconClock />
+          </span>
+          <span className="nudge-copy">
+            <span className="nudge-title">Time to charge?</span>
+            <span className="nudge-body">{nudge.body}</span>
+            <button type="button" className="nudge-link" onClick={onAdd}>
+              Log charge
             </button>
-          ))}
+          </span>
+          <button
+            type="button"
+            className="nudge-x"
+            aria-label="Dismiss"
+            onClick={() => {
+              writeNudgeDismissal(nudge.latestStartedAt);
+              setDismissedNudge(nudge.latestStartedAt);
+            }}
+          >
+            <IconDismiss />
+          </button>
+        </section>
+      )}
+
+      <div className="home-bento">
+        <button type="button" className="bento-card" onClick={onInsights}>
+          <span className="bento-kicker">THIS MONTH</span>
+          <span className="bento-stat">{dash.monthSpendLabel}</span>
+          <span className="bento-meta">{dash.monthMeta}</span>
+        </button>
+        <button
+          type="button"
+          className="bento-card"
+          onClick={() => {
+            if (!dash.cheapest) {
+              onInsights();
+              return;
+            }
+            setPlace({
+              label: "Cheapest charger",
+              primary: dash.cheapest.shortName,
+              secondary: dash.cheapest.brand,
+              tertiary: null,
+              shortName: dash.cheapest.shortName,
+              brand: dash.cheapest.brand,
+              address: dash.cheapest.location,
+              ariaLabel: `${dash.cheapest.shortName}, ${dash.cheapest.brand}`,
+            });
+          }}
+        >
+          <span className="bento-kicker">CHEAPEST CHARGER</span>
+          <span className="bento-stat accent">{dash.cheapestRateLabel ?? "—"}</span>
+          <span className="bento-meta">{dash.cheapestMeta ?? "No public charges yet"}</span>
+        </button>
+      </div>
+
+      <section className="card group home-group">
+        <button type="button" className="home-row" onClick={onLogs}>
+          <span className="home-row-icon" aria-hidden="true">
+            <IconClock />
+          </span>
+          <span className="home-row-copy">
+            <span className="home-row-title">Recent Charges</span>
+            <span className="home-row-sub">{dash.recentSubtitle}</span>
+          </span>
+          <span className="car-chev" aria-hidden="true">
+            <IconChevronRight />
+          </span>
+        </button>
+        <button type="button" className="home-row" onClick={onHomeCharging}>
+          <span className="home-row-icon" aria-hidden="true">
+            <IconHomeBolt />
+          </span>
+          <span className="home-row-copy">
+            <span className="home-row-title">Home Charging</span>
+            <span className="home-row-sub">{dash.homeSubtitle}</span>
+          </span>
+          <span className="car-chev" aria-hidden="true">
+            <IconChevronRight />
+          </span>
+        </button>
+      </section>
+
+      {noSessions && (
+        <div className="sample-wrap home-sample">
+          <button type="button" className="sample-link" onClick={onSample}>
+            Load sample data
+          </button>
         </div>
       )}
 
-      {noSessions ? (
-        stepOne || !primary ? (
-          <StepOne onSetupCar={onSetupCar} onSample={onSample} />
-        ) : (
-          <StepTwo vehicle={primary} onEdit={() => onEditCar(primary.id)} onAdd={onAdd} onSample={onSample} />
-        )
-      ) : (
-        <>
-          {nudge && (
-            <section className="nudge" aria-label="Pattern nudge">
-              <span className="nudge-icon" aria-hidden="true">
-                <IconClock />
-              </span>
-              <span className="nudge-copy">
-                <span className="nudge-title">Time to charge?</span>
-                <span className="nudge-body">{nudge.body}</span>
-                <button type="button" className="nudge-link" onClick={onAdd}>
-                  Log charge
-                </button>
-              </span>
-              <button
-                type="button"
-                className="nudge-x"
-                aria-label="Dismiss"
-                onClick={() => {
-                  writeNudgeDismissal(nudge.latestStartedAt);
-                  setDismissedNudge(nudge.latestStartedAt);
-                }}
-              >
-                <IconDismiss />
-              </button>
-            </section>
-          )}
-          <section className="hero-block" aria-label={model.eyebrow}>
-            <p className="eyebrow">{model.eyebrow}</p>
-            <p className="hero">
-              <span className="hero-currency">{symbol}</span>
-              <span className="hero-amount">{amount}</span>
-            </p>
-            <p className="sub">
-              {model.count === 0
-                ? "No sessions yet this month"
-                : model.showEnergy
-                  ? `${formatKwhCompact(model.kwh)} · ${model.count} ${model.count === 1 ? "session" : "sessions"}`
-                  : `${model.count} ${model.count === 1 ? "session" : "sessions"}`}
-            </p>
-          </section>
-
-          {model.chart.length > 0 && <SpendChart months={model.chart} summary={model.chartSummary} />}
-
-          {model.recent.length === 0 ? (
-            <p className="hint">No sessions for this car yet.</p>
-          ) : (
-            <>
-              <h2 className="section-header">Recent</h2>
-              <section className="card list-card" aria-label="Recent sessions">
-                <div className="sessions">
-                  {shown.map((session) => {
-                    const provider = providerById(session.provider);
-                    const car = resolveVehicle(session, settings);
-                    const brand = brandLabel(session);
-                    const place = placeTitle(session.location, "");
-                    const title = place || brand;
-                    const energy = knownEnergy(session.kwh);
-                    const bits = metaSegments([
-                      showCar ? car.name : null,
-                      place ? brand : null,
-                      formatDay(session.startedAt),
-                      session.chargeType ? session.chargeType.toUpperCase() : null,
-                      energy != null ? formatKwh(energy) : null,
-                    ]);
-                    const extra = recentExtraSegments(session);
-                    const label = [title, many ? car.name : null, formatDay(session.startedAt), formatMoney(session.cost, currency)]
-                      .filter(Boolean)
-                      .join(", ");
-                    return (
-                      <button
-                        type="button"
-                        className="session"
-                        key={session.id}
-                        onClick={() => onEdit(session.id)}
-                        aria-label={`Edit ${label}`}
-                      >
-                        <span className="session-top">
-                          <span className="dot" style={{ background: provider.color }} />
-                          <span className="session-title">{title}</span>
-                          <span className="session-cost">{formatMoney(session.cost, currency)}</span>
-                          <span className="session-chevron" aria-hidden="true">
-                            <IconChevronRight />
-                          </span>
-                        </span>
-                        {(bits.length > 0 || extra.length > 0) && (
-                          <span className="session-meta">
-                            {bits.length > 0 && (
-                              <span className="meta-main">
-                                {bits.map((bit, index) => (
-                                  <span className="meta-bit" key={`${bit}-${index}`}>
-                                    {bit}
-                                  </span>
-                                ))}
-                              </span>
-                            )}
-                            {extra.length > 0 && (
-                              <span className="meta-tail">
-                                {extra.map((part, index) => (
-                                  <Fragment key={part.key}>
-                                    {(index > 0 || bits.length > 0) && <span className="meta-dot">{META_SEPARATOR}</span>}
-                                    <span className={part.note ? "myr-note" : undefined}>{part.text}</span>
-                                  </Fragment>
-                                ))}
-                              </span>
-                            )}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-                {model.recent.length > 5 && (
-                  <button type="button" className="show-all" onClick={() => setExpanded((value) => !value)}>
-                    {expanded ? "Show fewer" : `Show all ${model.recent.length}`}
-                  </button>
-                )}
-              </section>
-            </>
-          )}
-        </>
-      )}
+      {place && <PlaceSheet place={place} onClose={() => setPlace(null)} />}
     </div>
   );
 }
 
-function StepOne({ onSetupCar, onSample }: { onSetupCar: () => void; onSample: () => void }) {
-  return (
-    <>
-      <section className="onboard">
-        <span className="step-pill">STEP 1 OF 2</span>
-        <span className="onboard-icon">
-          <IconCarPlus />
-        </span>
-        <h2>Add your car</h2>
-        <p className="onboard-sub">Pick your EV brand, model, and photo so your charges are tracked for the right car.</p>
-        <button type="button" className="btn btn-primary" onClick={onSetupCar}>
-          Add your car
-        </button>
-      </section>
-      <div className="sample-wrap">
-        <button type="button" className="sample-link" onClick={onSample}>
-          Load sample data
-        </button>
-      </div>
-    </>
-  );
-}
-
-function StepTwo({
+function CarPickerRow({
   vehicle,
-  onEdit,
-  onAdd,
-  onSample,
+  active,
+  onSelect,
 }: {
   vehicle: Vehicle;
-  onEdit: () => void;
-  onAdd: () => void;
-  onSample: () => void;
+  active: boolean;
+  onSelect: () => void;
 }) {
   return (
-    <>
-      <button type="button" className="ready-car" onClick={onEdit}>
-        <CarThumb photo={vehicle.photoDataUrl} />
-        <span className="car-copy">
-          <span className="car-title">{vehicle.name}</span>
-          <span className="car-sub">Primary car · Ready to log</span>
+    <button type="button" className="car-picker-row" role="option" aria-selected={active} onClick={onSelect}>
+      <span className="car-switch-badge" aria-hidden="true">
+        <IconCar size={16} />
+      </span>
+      <span className="car-picker-copy">
+        <span className="car-picker-name">{carDisplayName(vehicle)}</span>
+        <span className="car-picker-meta">{carSwitcherMeta(vehicle)}</span>
+      </span>
+      {active && (
+        <span className="car-picker-check" aria-hidden="true">
+          <IconCheck />
         </span>
-        <span className="car-chev" aria-hidden="true">
-          <IconChevronRight />
-        </span>
-      </button>
-      <section className="charges-empty">
-        <span className="step-pill">STEP 2 OF 2</span>
-        <h2>No charges yet</h2>
-        <p className="onboard-sub">Add your first charging session from a receipt or by hand.</p>
-        <button type="button" className="btn btn-primary" onClick={onAdd}>
-          Add a charge
-        </button>
-      </section>
-      <div className="sample-wrap">
-        <button type="button" className="sample-link" onClick={onSample}>
-          Load sample data
-        </button>
-      </div>
-    </>
+      )}
+    </button>
   );
 }

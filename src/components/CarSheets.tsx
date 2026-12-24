@@ -18,7 +18,7 @@ import {
   selectModel,
   type CarDraft,
 } from "../cars";
-import { squarePhotoDataUrl } from "../photo";
+import { carPhotoDataUrl } from "../photo";
 import type { Vehicle } from "../types";
 import { CarThumb } from "./CarThumb";
 import { IconAdd, IconCameraAdd, IconCheck, IconChevronRight, IconDismiss, IconSearch } from "./Icons";
@@ -315,7 +315,7 @@ function usePhotoPick(onPhoto: (dataUrl: string) => void) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    const data = await squarePhotoDataUrl(file);
+    const data = await carPhotoDataUrl(file);
     if (!data) {
       setError("Couldn't use that photo.");
       return;
@@ -355,7 +355,7 @@ export function AddCarSheet({
       <div className="uploader">
         <button type="button" className="upload-hit" onClick={picker.open}>
           {photo ? <CarThumb photo={photo} size="add" /> : <span className="upload-tile"><IconCameraAdd /></span>}
-          <span className="upload-label">{photo ? "Change photo" : "Add car photo"}</span>
+          <span className="upload-label">{photo ? "Change photo" : "Upload car photo"}</span>
           {!photo && <span className="upload-cap">Optional</span>}
         </button>
         <input ref={picker.inputRef} className="sr-only" type="file" accept="image/*" onChange={(event) => void picker.onFile(event)} />
@@ -389,11 +389,12 @@ export function EditCarSheet({
   primary: boolean;
   canRemove: boolean;
   onClose: () => void;
-  onSave: (draft: CarDraft, photo: string | null, makePrimary: boolean) => void;
+  onSave: (draft: CarDraft, photo: string | null, makePrimary: boolean, nickname: string) => void;
   onRemove: () => void;
 }) {
   const [draft, setDraft] = useState<CarDraft>(() => draftFromVehicle(vehicle));
   const [photo, setPhoto] = useState<string | null>(vehicle.photoDataUrl ?? null);
+  const [nickname, setNickname] = useState(vehicle.nickname ?? "");
   const [makePrimary, setMakePrimary] = useState(primary);
   const [open, setOpen] = useState<"brand" | "model" | null>(null);
   const picker = usePhotoPick(setPhoto);
@@ -407,7 +408,7 @@ export function EditCarSheet({
       variant="edit"
       onClose={onClose}
       trailing={
-        <button type="button" className="sheet-save" disabled={!ready} onClick={() => ready && onSave(draft, photo, makePrimary)}>
+        <button type="button" className="sheet-save" disabled={!ready} onClick={() => ready && onSave(draft, photo, makePrimary, nickname)}>
           Save
         </button>
       }
@@ -415,7 +416,7 @@ export function EditCarSheet({
       <div className="edit-photo">
         <CarThumb photo={photo} size="edit" />
         <button type="button" className="change-photo" onClick={picker.open}>
-          {photo ? "Change photo" : "Add photo"}
+          {photo ? "Change photo" : "Upload car photo"}
         </button>
         {photo && (
           <button type="button" className="remove-photo" onClick={() => setPhoto(null)}>
@@ -427,6 +428,22 @@ export function EditCarSheet({
       </div>
 
       <section className="card group edit-group">
+        <label className="inset-row">
+          <span className="row-label">Nickname</span>
+          <span className="row-control">
+            <input
+              aria-label="Nickname"
+              value={nickname}
+              maxLength={40}
+              placeholder="Optional"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="words"
+              spellCheck={false}
+              onChange={(event) => setNickname(event.target.value)}
+            />
+          </span>
+        </label>
         <button type="button" className="disclosure" aria-expanded={open === "brand"} onClick={() => setOpen(open === "brand" ? null : "brand")}>
           <span>Brand</span>
           <span className="trail">
