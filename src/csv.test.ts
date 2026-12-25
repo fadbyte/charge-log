@@ -18,6 +18,7 @@ function freshSettings(vehicles: Vehicle[] = []): Settings {
     homeElectricityRate: null,
     patternNudge: true,
     customProviders: [],
+    placeAliases: {},
   };
 }
 
@@ -163,6 +164,17 @@ describe("csv", () => {
     expect(older[0].kwh).toBe(8);
   });
 
+  it("round-trips a stored full address and still reads older files", () => {
+    const session: Session = {
+      ...sampleSessions()[0],
+      location: "Office",
+      address: "City Square Mall, 180 Kitchener Rd, Singapore 208539",
+    };
+    const imported = sessionsFromCsv(toCsv([session]));
+    expect(imported[0].location).toBe("Office");
+    expect(imported[0].address).toBe("City Square Mall, 180 Kitchener Rd, Singapore 208539");
+  });
+
   it("quotes locations that contain commas", () => {
     const session: Session = {
       ...sampleSessions()[0],
@@ -170,6 +182,7 @@ describe("csv", () => {
     };
     const csv = toCsv([session]);
     expect(csv).toContain('"Blk 1, Tampines"');
-    expect(sessionsFromCsv(csv)[0].location).toBe("Blk 1, Tampines");
+    expect(sessionsFromCsv(csv)[0].location).toBe("Blk 1");
+    expect(sessionsFromCsv(csv)[0].address).toBe("Blk 1, Tampines");
   });
 });

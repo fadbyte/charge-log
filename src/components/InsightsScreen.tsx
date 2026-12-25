@@ -11,11 +11,13 @@ export function InsightsScreen({
   settings,
   onAdd,
   onBack,
+  onRenamePlace,
 }: {
   sessions: Session[];
   settings: Settings;
   onAdd: () => void;
   onBack: () => void;
+  onRenamePlace?: (place: PlaceRow, shortName: string, updateAll: boolean) => void;
 }) {
   const model = sessions.length > 0 ? buildExpandedInsights(sessions, settings) : null;
   const fuel = model ? petrolComparison(sessions, settings) : null;
@@ -131,7 +133,20 @@ export function InsightsScreen({
           )}
         </div>
       )}
-      {place && <PlaceSheet place={place} onClose={() => setPlace(null)} />}
+      {place && (
+        <PlaceSheet
+          place={place}
+          onClose={() => setPlace(null)}
+          onRename={
+            onRenamePlace
+              ? (shortName, updateAll) => {
+                  onRenamePlace(place, shortName, updateAll);
+                  setPlace({ ...place, shortName });
+                }
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { formatDay, formatKwhTenth, formatMoney, formatRate, knownEnergy, longMonth, monthKey, sumMoney } from "./format";
-import { isHomeSession, placeTitle, resolvedPower } from "./places";
+import { isHomeSession, resolvedPower, sessionPlaceTitle } from "./places";
 import { brandLabel } from "./providers";
 import { providerById, type Session, type Settings } from "./types";
 import { sessionsForActiveCar } from "./vehicles";
@@ -83,7 +83,7 @@ export function buildLogs(
       summary: `${formatMoney(spend, settings.currency)} · ${count} ${count === 1 ? "charge" : "charges"}`,
       rows: list.map((session) => ({
         id: session.id,
-        title: placeTitle(session.location, brandLabel(session)),
+        title: sessionPlaceTitle(session, brandLabel(session), settings.placeAliases ?? {}),
         meta: rowMeta(session, now),
         cost: formatMoney(session.cost, settings.currency),
         rate: sessionRate(session, settings.currency),

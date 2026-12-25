@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { applyCarDraft, type CarDraft } from "../cars";
 import { currencySymbol, parseNum, roundMoney } from "../format";
-import { formatHomeRate, parseHomeRate } from "../homeCharge";
 import type { Appearance } from "../theme";
-import { CURRENCIES, type Settings } from "../types";
+import { CURRENCIES, type Settings, type Vehicle } from "../types";
 import { carDisplayName, primaryVehicle, withAddedCar } from "../vehicles";
-import { AddCarSheet, EditCarSheet } from "./CarSheets";
+import { AddCarSheet, EditCarSheet, parseHomeChargingDraft, type HomeChargingDraft } from "./CarSheets";
 import { CarThumb } from "./CarThumb";
 import { IconBack, IconChevronRight } from "./Icons";
 
@@ -22,7 +21,6 @@ export function SettingsScreen({
   appearance,
   onAppearance,
   nudgeCopy,
-  focusHomeRate = false,
   startAdding = false,
 }: {
   settings: Settings;
@@ -37,13 +35,10 @@ export function SettingsScreen({
   appearance: Appearance;
   onAppearance: (appearance: Appearance) => void;
   nudgeCopy: string;
-  focusHomeRate?: boolean;
   startAdding?: boolean;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const rateRef = useRef<HTMLInputElement>(null);
   const [petrolText, setPetrolText] = useState(settings.petrolMonthly != null ? settings.petrolMonthly.toFixed(2) : "");
-  const [rateText, setRateText] = useState(settings.homeElectricityRate != null ? formatHomeRate(settings.homeElectricityRate) : "");
   const [adding, setAdding] = useState(startAdding);
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = settings.vehicles.find((vehicle) => vehicle.id === editingId) ?? null;
@@ -54,33 +49,8 @@ export function SettingsScreen({
   }, [settings.petrolMonthly]);
 
   useEffect(() => {
-    setRateText(settings.homeElectricityRate != null ? formatHomeRate(settings.homeElectricityRate) : "");
-  }, [settings.homeElectricityRate]);
-
-  useEffect(() => {
     if (editingId && !settings.vehicles.some((vehicle) => vehicle.id === editingId)) setEditingId(null);
   }, [settings.vehicles, editingId]);
-
-  useEffect(() => {
-    if (!focusHomeRate) return;
-    const node = rateRef.current;
-    if (!node) return;
-    node.scrollIntoView({ block: "center", behavior: "smooth" });
-    node.focus();
-  }, [focusHomeRate]);
-
-  function commitRate(raw: string) {
-    if (!raw.trim()) {
-      onChange({ homeElectricityRate: null });
-      return;
-    }
-    const value = parseHomeRate(raw);
-    if (value == null) {
-      setRateText(settings.homeElectricityRate != null ? formatHomeRate(settings.homeElectricityRate) : "");
-      return;
-    }
-    onChange({ homeElectricityRate: value });
-  }
 
   function commitPetrol(raw: string) {
     if (!raw.trim()) {
@@ -95,14 +65,20 @@ export function SettingsScreen({
     onChange({ petrolMonthly: value === 0 ? null : roundMoney(value) });
   }
 
-  function addCar(draft: CarDraft, photo: string | null) {
+  function withHome(vehicle: Vehicle, home: HomeChargingDraft): Vehicle {
+    const parsed = parseHomeChargingDraft(home);
+    return { ...vehicle, homeChargingEnabled: parsed.homeChargingEnabled, homeRate: parsed.homeRate };
+  }
+
+  function addCar(draft: CarDraft, photo: string | null, home: HomeChargingDraft) {
     const vehicle = applyCarDraft(
       { id: crypto.randomUUID(), name: "", batteryKwh: settings.batteryKwh || 60 },
       draft,
       photo,
     );
     if (!vehicle) return;
-    const next = withAddedCar(settings, vehicle, sessionCount);
+    const nextVehicle = withHome(vehicle, home);
+    const next = withAddedCar(settings, nextVehicle, sessionCount);
     onChange({
       vehicles: next.vehicles,
       primaryVehicleId: next.primaryVehicleId,
@@ -113,15 +89,16 @@ export function SettingsScreen({
     setAdding(false);
   }
 
-  function saveCar(draft: CarDraft, photo: string | null, makePrimary: boolean, nickname = "") {
+  function saveCar(draft: CarDraft, photo: string | null, makePrimary: boolean, nickname = "", home?: HomeChargingDraft) {
     if (!editing) return;
     const vehicle = applyCarDraft({ ...editing, nickname: nickname.trim() || undefined }, draft, photo);
     if (!vehicle) return;
     const trimmed = nickname.trim().slice(0, 40);
     if (trimmed) vehicle.nickname = trimmed;
     else delete vehicle.nickname;
+    const saved = home ? withHome(vehicle, home) : vehicle;
     onChange({
-      vehicles: settings.vehicles.map((item) => (item.id === editing.id ? vehicle : item)),
+      vehicles: settings.vehicles.map((item) => (item.id === editing.id ? saved : item)),
       ...(makePrimary ? { primaryVehicleId: editing.id } : {}),
     });
     setEditingId(null);
@@ -164,7 +141,7 @@ export function SettingsScreen({
           + Add a car
         </button>
       </section>
-      <p className="section-foot">Tap a car to edit its photo, model, or primary status.</p>
+      <p className="section-foot">Tap a car to edit its photo, model, home charging, or primary status.</p>
 
       <h2 className="section-header">Appearance</h2>
       <div className="ios-segment" role="group" aria-label="Appearance">
@@ -229,23 +206,6 @@ export function SettingsScreen({
             <span className="select-chevron" aria-hidden="true">
               <IconChevronRight />
             </span>
-          </span>
-        </label>
-        <label className="inset-row">
-          <span className="row-label">Home electricity rate</span>
-          <span className="row-control">
-            <span className="affix">S$</span>
-            <input
-              ref={rateRef}
-              id="home-electricity-rate"
-              aria-label="Home electricity rate"
-              inputMode="decimal"
-              placeholder="0.30"
-              value={rateText}
-              onChange={(event) => setRateText(event.target.value)}
-              onBlur={() => commitRate(rateText)}
-            />
-            <span className="affix">/kWh</span>
           </span>
         </label>
       </section>

@@ -20,11 +20,11 @@ import { meanGapDays } from "./pattern";
 import {
   brandSpend,
   cheapestCharger,
+  mapsAddress,
   mostFrequentPlace,
   OTHER_BRAND_COLOR,
-  placeTitle,
   resolvedPower,
-  shortName,
+  sessionPlaceTitle,
   spendShares,
   splitByPower,
 } from "./places";
@@ -134,9 +134,9 @@ export function buildExpandedInsights(sessions: Session[], settings: Settings, n
     acdc: acdcBlock(sessions, settings.currency),
     habits: habitsBlock(sessions),
     places: {
-      frequent: frequentPlace(sessions),
-      cheapest: cheapestPlace(sessions, settings.currency),
-      expensive: expensivePlace(sessions, settings.currency, now),
+      frequent: frequentPlace(sessions, settings),
+      cheapest: cheapestPlace(sessions, settings),
+      expensive: expensivePlace(sessions, settings, now),
     },
     highlights: highlightsBlock(sessions, settings, now),
   };
@@ -302,8 +302,8 @@ function visitLabel(count: number): string {
   return `${count} ${count === 1 ? "visit" : "visits"}`;
 }
 
-function frequentPlace(sessions: Session[]): PlaceRow | null {
-  const place = mostFrequentPlace(sessions);
+function frequentPlace(sessions: Session[], settings: Settings): PlaceRow | null {
+  const place = mostFrequentPlace(sessions, settings.placeAliases ?? {});
   if (!place) return null;
   const visits = visitLabel(place.visits);
   return {
@@ -313,16 +313,16 @@ function frequentPlace(sessions: Session[]): PlaceRow | null {
     tertiary: null,
     shortName: place.shortName,
     brand: place.brand,
-    address: place.location,
+    address: place.address || place.location,
     ariaLabel: `Most frequent, ${place.shortName}, ${place.brand}, ${visits}`,
   };
 }
 
-function cheapestPlace(sessions: Session[], currency: string): PlaceRow | null {
-  const place = cheapestCharger(sessions);
+function cheapestPlace(sessions: Session[], settings: Settings): PlaceRow | null {
+  const place = cheapestCharger(sessions, settings.placeAliases ?? {});
   if (!place) return null;
   const count = sessionCount(place.sessions);
-  const primary = `${formatRate(place.rate, currency)}/kWh`;
+  const primary = `${formatRate(place.rate, settings.currency)}/kWh`;
   const secondary = joinMeta([place.shortName.toLowerCase() === place.brand.toLowerCase() ? null : place.shortName, place.brand, count]);
   return {
     label: "Cheapest charger",
@@ -331,19 +331,19 @@ function cheapestPlace(sessions: Session[], currency: string): PlaceRow | null {
     tertiary: null,
     shortName: place.shortName,
     brand: place.brand,
-    address: place.location,
+    address: place.address || place.location,
     ariaLabel: `Cheapest charger, ${primary}, ${secondary}`,
   };
 }
 
-function expensivePlace(sessions: Session[], currency: string, now: Date): PlaceRow | null {
+function expensivePlace(sessions: Session[], settings: Settings, now: Date): PlaceRow | null {
   const session = mostExpensive(sessions);
   if (!session) return null;
   const brand = brandLabel(session);
-  const address = session.location.trim();
-  const name = placeTitle(address, brand);
+  const address = mapsAddress(session);
+  const name = sessionPlaceTitle(session, brand, settings.placeAliases ?? {});
   const energy = knownEnergy(session.kwh);
-  const primary = formatMoney(session.cost, currency);
+  const primary = formatMoney(session.cost, settings.currency);
   const secondary = name.toLowerCase() === brand.toLowerCase() ? brand : `${name} · ${brand}`;
   const tertiary = joinMeta([energy != null ? formatKwh(energy) : null, formatDay(session.startedAt, now)]) || null;
   return {
@@ -366,7 +366,7 @@ function mostExpensive(sessions: Session[]): Session | null {
 function highlightsBlock(sessions: Session[], settings: Settings, now: Date): ExpandedInsights["highlights"] {
   const expensive = mostExpensive(sessions);
   const energy = expensive ? knownEnergy(expensive.kwh) : null;
-  const place = expensive ? shortName(expensive.location) || expensive.location.trim() : "";
+  const place = expensive ? sessionPlaceTitle(expensive, brandLabel(expensive), settings.placeAliases ?? {}) : "";
   const subtitle = expensive
     ? [place || null, energy != null ? formatKwh(energy) : null, formatDay(expensive.startedAt, now)]
         .filter((part): part is string => Boolean(part))

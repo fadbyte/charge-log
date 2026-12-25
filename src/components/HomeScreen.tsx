@@ -3,7 +3,7 @@ import { buildHomeDashboard } from "../homeModel";
 import { buildPatternNudge, readNudgeDismissal, writeNudgeDismissal } from "../nudge";
 import type { PlaceRow } from "../expandedInsights";
 import type { Session, Settings, Vehicle } from "../types";
-import { carDisplayName, carSwitcherMeta, listVehicles, primaryVehicle } from "../vehicles";
+import { carDisplayName, carSwitcherMeta, listVehicles, primaryVehicle, sessionsForActiveCar } from "../vehicles";
 import { CarVisual } from "./CarVisual";
 import {
   IconCar,
@@ -43,6 +43,7 @@ export function HomeScreen({
   onLogs,
   onInsights,
   onHomeCharging,
+  onRenamePlace,
 }: {
   sessions: Session[];
   settings: Settings;
@@ -55,6 +56,7 @@ export function HomeScreen({
   onLogs: () => void;
   onInsights: () => void;
   onHomeCharging: () => void;
+  onRenamePlace?: (place: PlaceRow, shortName: string, updateAll: boolean) => void;
 }) {
   const theme = useResolvedTheme();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -64,7 +66,12 @@ export function HomeScreen({
   const vehicles = listVehicles(settings);
   const active = primaryVehicle(settings);
   const dash = buildHomeDashboard(sessions, settings);
-  const nudge = buildPatternNudge(sessions, new Date(), settings.patternNudge !== false, dismissedNudge);
+  const nudge = buildPatternNudge(
+    sessionsForActiveCar(sessions, settings),
+    new Date(),
+    settings.patternNudge !== false,
+    dismissedNudge,
+  );
   const noSessions = sessions.length === 0;
 
   useEffect(() => {
@@ -168,7 +175,7 @@ export function HomeScreen({
               tertiary: null,
               shortName: dash.cheapest.shortName,
               brand: dash.cheapest.brand,
-              address: dash.cheapest.location,
+              address: dash.cheapest.address || dash.cheapest.location,
               ariaLabel: `${dash.cheapest.shortName}, ${dash.cheapest.brand}`,
             });
           }}
@@ -185,25 +192,28 @@ export function HomeScreen({
             <IconClock />
           </span>
           <span className="home-row-copy">
-            <span className="home-row-title">Recent Charges</span>
+            <span className="home-row-title">Last Charge</span>
             <span className="home-row-sub">{dash.recentSubtitle}</span>
           </span>
+          {dash.recentPrice && <span className="home-row-price">{dash.recentPrice}</span>}
           <span className="car-chev" aria-hidden="true">
             <IconChevronRight />
           </span>
         </button>
-        <button type="button" className="home-row" onClick={onHomeCharging}>
-          <span className="home-row-icon" aria-hidden="true">
-            <IconHomeBolt />
-          </span>
-          <span className="home-row-copy">
-            <span className="home-row-title">Home Charging</span>
-            <span className="home-row-sub">{dash.homeSubtitle}</span>
-          </span>
-          <span className="car-chev" aria-hidden="true">
-            <IconChevronRight />
-          </span>
-        </button>
+        {dash.showHomeCharging && (
+          <button type="button" className="home-row" onClick={onHomeCharging}>
+            <span className="home-row-icon" aria-hidden="true">
+              <IconHomeBolt />
+            </span>
+            <span className="home-row-copy">
+              <span className="home-row-title">Home Charging</span>
+              <span className="home-row-sub">{dash.homeSubtitle}</span>
+            </span>
+            <span className="car-chev" aria-hidden="true">
+              <IconChevronRight />
+            </span>
+          </button>
+        )}
       </section>
 
       {nudge && (
@@ -240,7 +250,20 @@ export function HomeScreen({
         </div>
       )}
 
-      {place && <PlaceSheet place={place} onClose={() => setPlace(null)} />}
+      {place && (
+        <PlaceSheet
+          place={place}
+          onClose={() => setPlace(null)}
+          onRename={
+            onRenamePlace
+              ? (shortName, updateAll) => {
+                  onRenamePlace(place, shortName, updateAll);
+                  setPlace({ ...place, shortName, primary: place.label === "Cheapest charger" ? place.primary : shortName });
+                }
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 }

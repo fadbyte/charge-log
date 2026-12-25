@@ -9,6 +9,7 @@ import {
 } from "../chargeChoice";
 import { currencySymbol, parseNum, roundMoney, singaporeDate, singaporeParts, singaporeTime, trimNumber } from "../format";
 import { costFromHomeRate, formatHomeRate, kwhFromSoc, locationForHome, parseHomeRate } from "../homeCharge";
+import { applyPlaceAliasToDraft, looksLikeFullAddress, shortName } from "../places";
 import { extractPdfText } from "../pdfText";
 import { fxNote, loadFx, readCachedFx, type FxQuote } from "../fx";
 import { readReceipt } from "../ocr";
@@ -32,6 +33,7 @@ interface FormState {
   rate: string;
   duration: string;
   location: string;
+  address: string;
   odometer: string;
   startSoc: string;
   endSoc: string;
@@ -43,7 +45,7 @@ type Note =
   | { tone: "good"; text: string }
   | { tone: "warn"; text: string };
 
-type Touchable = "provider" | "date" | "time" | "kwh" | "cost" | "rate" | "duration" | "location";
+type Touchable = "provider" | "date" | "time" | "kwh" | "cost" | "rate" | "duration" | "location" | "address";
 
 function derivedRate(kwhRaw: string, costRaw: string): string {
   const kwh = parseNum(kwhRaw);
@@ -68,6 +70,7 @@ function blankForm(now: Date, vehicleId: string): FormState {
     rate: "",
     duration: "",
     location: "",
+    address: "",
     odometer: "",
     startSoc: "",
     endSoc: "",
@@ -91,6 +94,7 @@ function formFromSession(session: Session, vehicleId: string): FormState {
     rate: session.rate != null ? trimNumber(session.rate, 3) : energy != null ? trimNumber(session.cost / energy, 3) : "",
     duration: session.durationMin != null ? String(session.durationMin) : "",
     location: session.location,
+    address: session.address ?? "",
     odometer: session.odometerKm != null ? trimNumber(session.odometerKm, 1) : "",
     startSoc: socText(session.startSoc ?? session.batteryBefore),
     endSoc: socText(session.endSoc ?? session.batteryAfter),
@@ -115,9 +119,9 @@ function hasSignal(parsed: ParsedReceipt): boolean {
 export function SessionForm({
   session,
   currency,
-  homeElectricityRate,
   vehicles,
   customProviders,
+  placeAliases = {},
   initialVehicleId,
   onClose,
   onSave,
@@ -126,12 +130,12 @@ export function SessionForm({
 }: {
   session: Session | null;
   currency: string;
-  homeElectricityRate: number | null;
   vehicles: Vehicle[];
   customProviders: readonly string[];
+  placeAliases?: Record<string, string>;
   initialVehicleId: string;
   onClose: (dirty: boolean) => void;
-  onSave: (session: Session, homeRate?: number | null) => void;
+  onSave: (session: Session, homeRate?: number | null, renameAll?: boolean) => void;
   onDelete: () => void;
   onRememberProvider: (name: string) => void;
 }) {
@@ -141,8 +145,11 @@ export function SessionForm({
   const [dirty, setDirty] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [more, setMore] = useState(() => Boolean(session && session.odometerKm != null));
-  const [rateOpen, setRateOpen] = useState(homeElectricityRate == null);
-  const [homeRateText, setHomeRateText] = useState(homeElectricityRate != null ? formatHomeRate(homeElectricityRate) : "");
+  const initialCar = vehicles.find((vehicle) => vehicle.id === initialVehicleId) ?? vehicles[0] ?? null;
+  const initialHomeRate = initialCar?.homeChargingEnabled ? (initialCar.homeRate ?? null) : null;
+  const [rateOpen, setRateOpen] = useState(initialHomeRate == null);
+  const [homeRateText, setHomeRateText] = useState(initialHomeRate != null ? formatHomeRate(initialHomeRate) : "");
+  const [renameAll, setRenameAll] = useState(true);
   const [pdfName, setPdfName] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [hot, setHot] = useState(false);
@@ -224,9 +231,15 @@ export function SessionForm({
     return vehicles.find((vehicle) => vehicle.id === vehicleId) ?? vehicles[0] ?? null;
   }
 
+  function carHomeRate(vehicleId: string): number | null {
+    const car = vehicleFor(vehicleId);
+    if (!car?.homeChargingEnabled) return null;
+    return car.homeRate ?? null;
+  }
+
   function activeHomeRate(): number | null {
     if (rateOpen) return parseHomeRate(homeRateText);
-    return homeElectricityRate;
+    return carHomeRate(form.vehicleId);
   }
 
   function withHomeMath(next: FormState, source: "kwh" | "soc" | "rate" | "provider", rateOverride?: number | null): FormState {
@@ -368,7 +381,11 @@ export function SessionForm({
         }
       }
       if (parsed.durationMin != null && !skip.has("duration")) next.duration = String(parsed.durationMin);
-      if (parsed.location && !skip.has("location")) next.location = parsed.location;
+      if (parsed.location && !skip.has("location") && !skip.has("address")) {
+        const filled = applyPlaceAliasToDraft(shortName(parsed.location) || parsed.location, parsed.location, placeAliases);
+        next.location = filled.location;
+        next.address = filled.address;
+      }
       const detected = chargeChoiceAfterReceipt(
         { ...chargeChoice.current, chargeType: current.chargeType },
         parsed.chargeType,
@@ -544,13 +561,21 @@ export function SessionForm({
     const startSoc = form.startSoc.trim() ? parseNum(form.startSoc) : null;
     const endSoc = form.endSoc.trim() ? parseNum(form.endSoc) : null;
     const now = new Date().toISOString();
-    const homeRate = form.provider === "home" ? (rateOpen ? parseHomeRate(homeRateText) : homeElectricityRate) : null;
+    const homeRate = form.provider === "home" ? (rateOpen ? parseHomeRate(homeRateText) : carHomeRate(form.vehicleId)) : null;
     const vehicleId = vehicles.some((vehicle) => vehicle.id === form.vehicleId) ? form.vehicleId : (vehicles[0]?.id ?? null);
+    const typedAddress = form.address.trim();
+    const typedLocation = form.location.trim();
+    const filled = applyPlaceAliasToDraft(
+      typedLocation || (typedAddress ? shortName(typedAddress) : ""),
+      typedAddress || (looksLikeFullAddress(typedLocation) ? typedLocation : ""),
+      placeAliases,
+    );
     onSave({
       id: session?.id ?? crypto.randomUUID(),
       provider: form.provider as ProviderId,
       providerName: form.provider === "other" ? form.providerName : null,
-      location: form.location.trim(),
+      location: filled.location,
+      ...(filled.address ? { address: filled.address } : {}),
       startedAt: `${form.date}T${form.time.slice(0, 5)}:00+08:00`,
       kwh,
       cost,
@@ -566,7 +591,7 @@ export function SessionForm({
       costMyr: myr == null ? null : roundMoney(myr),
       createdAt: session?.createdAt ?? now,
       updatedAt: now,
-    }, homeRate);
+    }, homeRate, Boolean(session && renameAll && filled.location && filled.location !== session.location));
   }
 
   const before = parseNum(form.startSoc);
@@ -664,8 +689,8 @@ export function SessionForm({
         onSelect={chooseProvider}
         onRemember={onRememberProvider}
       />
-      {form.provider === "home" &&
-        (rateOpen || homeElectricityRate == null ? (
+      {form.provider === "home" && vehicleFor(form.vehicleId)?.homeChargingEnabled &&
+        (rateOpen || carHomeRate(form.vehicleId) == null ? (
           <label className="home-rate">
             <span>Home electricity rate (S$/kWh)</span>
             <input
@@ -681,7 +706,7 @@ export function SessionForm({
                 setForm((current) => withHomeMath(current, "rate", parseHomeRate(value)));
               }}
               onBlur={() => {
-                if (parseHomeRate(homeRateText) != null && homeElectricityRate != null) setRateOpen(false);
+                if (parseHomeRate(homeRateText) != null && carHomeRate(form.vehicleId) != null) setRateOpen(false);
               }}
             />
           </label>
@@ -689,7 +714,7 @@ export function SessionForm({
           <p className="home-rate-line">
             <span>
               Using your saved rate · S$
-              {formatHomeRate(parseHomeRate(homeRateText) ?? homeElectricityRate ?? 0)}/kWh ·
+              {formatHomeRate(parseHomeRate(homeRateText) ?? carHomeRate(form.vehicleId) ?? 0)}/kWh ·
             </span>
             <button type="button" className="linkish" onClick={() => setRateOpen(true)}>
               Edit
@@ -843,7 +868,7 @@ export function SessionForm({
         />
         <Row
           id="field-location"
-          label="Location"
+          label="Short name"
           value={form.location}
           placeholder="Mall, street, or site"
           inputMode="text"
@@ -853,6 +878,24 @@ export function SessionForm({
             setForm((current) => ({ ...current, location: value }));
           }}
         />
+        <Row
+          id="field-address"
+          label="Full address"
+          value={form.address}
+          placeholder="Optional, for Maps"
+          inputMode="text"
+          error={errors.address}
+          onChange={(value) => {
+            mark("address");
+            setForm((current) => ({ ...current, address: value }));
+          }}
+        />
+        {session && (
+          <label className="inset-row place-rename-all">
+            <input type="checkbox" checked={renameAll} onChange={(event) => setRenameAll(event.target.checked)} />
+            Update all past logs at this place
+          </label>
+        )}
         <Row
           id="field-duration"
           label="Duration"

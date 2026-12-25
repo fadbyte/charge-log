@@ -18,6 +18,7 @@ import {
   selectModel,
   type CarDraft,
 } from "../cars";
+import { formatHomeRate, parseHomeRate } from "../homeCharge";
 import { carPhotoDataUrl } from "../photo";
 import type { Vehicle } from "../types";
 import { CarThumb } from "./CarThumb";
@@ -307,6 +308,69 @@ function ModelPicker({ draft, onDraft }: { draft: CarDraft; onDraft: (next: CarD
   );
 }
 
+export interface HomeChargingDraft {
+  enabled: boolean;
+  rateText: string;
+}
+
+export function homeChargingFromVehicle(vehicle: Vehicle | null | undefined): HomeChargingDraft {
+  return {
+    enabled: vehicle?.homeChargingEnabled === true,
+    rateText: vehicle?.homeRate != null ? formatHomeRate(vehicle.homeRate) : "",
+  };
+}
+
+export function parseHomeChargingDraft(draft: HomeChargingDraft): { homeChargingEnabled: boolean; homeRate: number | null } {
+  if (!draft.enabled) return { homeChargingEnabled: false, homeRate: parseHomeRate(draft.rateText) };
+  return { homeChargingEnabled: true, homeRate: parseHomeRate(draft.rateText) };
+}
+
+function HomeChargingFields({
+  value,
+  onChange,
+}: {
+  value: HomeChargingDraft;
+  onChange: (next: HomeChargingDraft) => void;
+}) {
+  return (
+    <section className="card group edit-group home-charging-fields">
+      <div className="inset-row toggle-row">
+        <span className="row-label" id="home-charging-label">
+          Home charging
+        </span>
+        <span className="row-control">
+          <button
+            type="button"
+            className={value.enabled ? "toggle on" : "toggle"}
+            role="switch"
+            aria-checked={value.enabled}
+            aria-labelledby="home-charging-label"
+            onClick={() => onChange({ ...value, enabled: !value.enabled })}
+          >
+            <span className="knob" />
+          </button>
+        </span>
+      </div>
+      {value.enabled && (
+        <label className="inset-row home-rate-row">
+          <span className="row-label">Home electricity rate (S$/kWh)</span>
+          <span className="row-control">
+            <span className="affix">S$</span>
+            <input
+              aria-label="Home electricity rate (S$/kWh)"
+              inputMode="decimal"
+              placeholder="0.30"
+              value={value.rateText}
+              onChange={(event) => onChange({ ...value, rateText: event.target.value })}
+            />
+            <span className="affix">/kWh</span>
+          </span>
+        </label>
+      )}
+    </section>
+  );
+}
+
 function usePhotoPick(onPhoto: (dataUrl: string) => void) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -332,10 +396,11 @@ export function AddCarSheet({
   onAdd,
 }: {
   onClose: () => void;
-  onAdd: (draft: CarDraft, photo: string | null) => void;
+  onAdd: (draft: CarDraft, photo: string | null, home: HomeChargingDraft) => void;
 }) {
   const [draft, setDraft] = useState<CarDraft>(EMPTY_CAR_DRAFT);
   const [photo, setPhoto] = useState<string | null>(null);
+  const [home, setHome] = useState<HomeChargingDraft>({ enabled: false, rateText: "" });
   const picker = usePhotoPick(setPhoto);
   const ready = canAddCar(draft);
 
@@ -346,7 +411,7 @@ export function AddCarSheet({
       onClose={onClose}
       footer={
         <div className="sheet-cta">
-          <button type="button" className="btn btn-primary" disabled={!ready} onClick={() => ready && onAdd(draft, photo)}>
+          <button type="button" className="btn btn-primary" disabled={!ready} onClick={() => ready && onAdd(draft, photo, home)}>
             {addCarLabel(draft)}
           </button>
         </div>
@@ -373,6 +438,10 @@ export function AddCarSheet({
           {isCatalogBrand(draft.brandChoice) && <p className="helper">Pick your model, or tap Other to enter a different one.</p>}
         </>
       )}
+
+      <h3 className="sheet-label">Home charging</h3>
+      <HomeChargingFields value={home} onChange={setHome} />
+      <p className="helper">Leave this off unless this car charges at home.</p>
     </SheetFrame>
   );
 }
@@ -389,12 +458,13 @@ export function EditCarSheet({
   primary: boolean;
   canRemove: boolean;
   onClose: () => void;
-  onSave: (draft: CarDraft, photo: string | null, makePrimary: boolean, nickname: string) => void;
+  onSave: (draft: CarDraft, photo: string | null, makePrimary: boolean, nickname: string, home: HomeChargingDraft) => void;
   onRemove: () => void;
 }) {
   const [draft, setDraft] = useState<CarDraft>(() => draftFromVehicle(vehicle));
   const [photo, setPhoto] = useState<string | null>(vehicle.photoDataUrl ?? null);
   const [nickname, setNickname] = useState(vehicle.nickname ?? "");
+  const [home, setHome] = useState<HomeChargingDraft>(() => homeChargingFromVehicle(vehicle));
   const [makePrimary, setMakePrimary] = useState(primary);
   const [open, setOpen] = useState<"brand" | "model" | null>(null);
   const picker = usePhotoPick(setPhoto);
@@ -408,7 +478,7 @@ export function EditCarSheet({
       variant="edit"
       onClose={onClose}
       trailing={
-        <button type="button" className="sheet-save" disabled={!ready} onClick={() => ready && onSave(draft, photo, makePrimary, nickname)}>
+        <button type="button" className="sheet-save" disabled={!ready} onClick={() => ready && onSave(draft, photo, makePrimary, nickname, home)}>
           Save
         </button>
       }
@@ -477,6 +547,10 @@ export function EditCarSheet({
           </div>
         )}
       </section>
+
+      <h3 className="sheet-label">Home charging</h3>
+      <HomeChargingFields value={home} onChange={setHome} />
+      <p className="section-foot">Home charging stays off until you turn it on for this car. A rate of S$0.00/kWh is fine for free condo charging.</p>
 
       <section className="card group edit-group">
         <div className="inset-row toggle-row">

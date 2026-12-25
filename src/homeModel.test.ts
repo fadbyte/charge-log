@@ -4,7 +4,15 @@ import { sampleSessions } from "./sample";
 import { DEFAULT_SETTINGS, type Session, type Settings, type Vehicle } from "./types";
 
 const now = new Date("2026-12-10T12:00:00+08:00");
-const modelY: Vehicle = { id: "y", name: "Tesla Model Y", batteryKwh: 60, brand: "Tesla", model: "Model Y" };
+const modelY: Vehicle = {
+  id: "y",
+  name: "Tesla Model Y",
+  batteryKwh: 60,
+  brand: "Tesla",
+  model: "Model Y",
+  homeChargingEnabled: true,
+  homeRate: 0.3,
+};
 
 function settings(patch: Partial<Settings> = {}): Settings {
   return {
@@ -66,8 +74,10 @@ describe("home dashboard copy", () => {
     expect(dash.monthMeta).toContain("3 logs");
     expect(dash.cheapestRateLabel).toBe("S$0.40/kWh");
     expect(dash.cheapestMeta).toBe("Westgate · SP Mobility");
-    expect(dash.recentSubtitle).toContain("City Square Mall");
-    expect(dash.homeSubtitle).toBe("S$0.30/kWh rate · 1 session");
+    expect(dash.recentSubtitle).toBe("City Square Mall · Tesla");
+    expect(dash.recentPrice).toBe("S$11.35");
+    expect(dash.showHomeCharging).toBe(true);
+    expect(dash.homeSubtitle).toBe("S$0.30/kWh · 1 session");
   });
 
   it("falls back cleanly when there are no charges yet", () => {

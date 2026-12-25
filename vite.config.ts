@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
               // Registration lives in src/swUpdate.ts so iOS can check for a new worker
               // on launch and reload once, without the plugin's unguarded reload.
               injectRegister: false,
-              includeAssets: ["favicon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "cars/model-y-dark.webp", "cars/model-y-light.webp"],
+              includeAssets: ["favicon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png"],
               manifest: {
                 name: "Charge Log",
                 short_name: "Charge Log",
@@ -42,11 +42,12 @@ export default defineConfig(({ mode }) => {
                 ],
               },
               workbox: {
-                cacheId: "charge-log-v16",
+                cacheId: "charge-log-v17",
                 skipWaiting: true,
                 clientsClaim: true,
                 cleanupOutdatedCaches: true,
                 globPatterns: ["**/*.{js,css,html,svg,png,webp,ico,webmanifest,woff,woff2}"],
+                globIgnores: ["cars/*.webp"],
                 navigateFallback: "/charge-log/index.html",
                 navigateFallbackAllowlist: [/^\/charge-log\/?/],
                 navigateFallbackDenylist: [/\/(privacy|support)\.html$/],
@@ -57,6 +58,15 @@ export default defineConfig(({ mode }) => {
                     options: {
                       cacheName: "cdn-ocr-v2",
                       expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 30 },
+                      cacheableResponse: { statuses: [0, 200] },
+                    },
+                  },
+                  {
+                    urlPattern: /\/cars\/[^/]+\.webp$/i,
+                    handler: "CacheFirst",
+                    options: {
+                      cacheName: "charge-log-v17-cars",
+                      expiration: { maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 365 },
                       cacheableResponse: { statuses: [0, 200] },
                     },
                   },

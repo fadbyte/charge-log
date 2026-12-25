@@ -1,7 +1,7 @@
 import { currencySymbol, formatMoney, knownEnergy, monthKey, monthKeyOf, sumMoney } from "./format";
 import { formatHomeRate } from "./homeCharge";
 import { brandLabel } from "./providers";
-import { cheapestCharger, isHomeSession, placeTitle } from "./places";
+import { cheapestCharger, isHomeSession, mapsAddress, sessionPlaceTitle } from "./places";
 import type { Session, Settings } from "./types";
 import { carDisplayName, primaryVehicle, sessionsForActiveCar } from "./vehicles";
 
@@ -18,8 +18,10 @@ export interface HomeDashboard {
   cheapestMeta: string | null;
   cheapest: ReturnType<typeof cheapestCharger>;
   recentSubtitle: string;
+  recentPrice: string | null;
   homeSubtitle: string;
   homeSessions: number;
+  showHomeCharging: boolean;
 }
 
 function monthSessions(sessions: Session[], now: Date): Session[] {
@@ -45,9 +47,15 @@ function twoDecimalRate(rate: number, currency: string): string {
   return `${currencySymbol(currency)}${text}`;
 }
 
+function homeRateLabel(rate: number | null | undefined): string | null {
+  if (rate == null || !Number.isFinite(rate) || rate < 0) return null;
+  return `S$${formatHomeRate(rate)}/kWh`;
+}
+
 /** Compact Home copy for the garage card, bento, and grouped rows. */
 export function buildHomeDashboard(sessions: Session[], settings: Settings, now = new Date()): HomeDashboard {
   const mine = sessionsForActiveCar(sessions, settings);
+  const aliases = settings.placeAliases ?? {};
   const month = monthSessions(mine, now);
   const spend = sumMoney(month.map((session) => (Number.isFinite(session.cost) ? session.cost : 0)));
   const spendLabel = formatMoney(spend, settings.currency);
@@ -57,30 +65,29 @@ export function buildHomeDashboard(sessions: Session[], settings: Settings, now 
   const rateLabel = rate != null ? `${twoDecimalRate(rate, settings.currency)}/kWh` : null;
   const monthMeta = rateLabel ? `${rateLabel} · ${logs} ${logWord}` : `${logs} ${logWord}`;
   const latest = latestSession(mine);
-  const lastPlace = latest ? placeTitle(latest.location, brandLabel(latest)) || null : null;
+  const lastPlace = latest ? sessionPlaceTitle(latest, brandLabel(latest), aliases) || null : null;
   const statusLine = lastPlace
     ? `⚡ ${spendLabel} this month · Last: ${lastPlace}`
     : mine.length === 0
       ? "⚡ No charges yet"
       : `⚡ ${spendLabel} this month`;
-  const cheapest = cheapestCharger(mine);
+  const cheapest = cheapestCharger(mine, aliases);
   const cheapestRateLabel = cheapest ? `${twoDecimalRate(cheapest.rate, settings.currency)}/kWh` : null;
   const cheapestMeta = cheapest ? `${cheapest.shortName} · ${cheapest.brand}` : null;
   const recent = latestSession(mine);
   const recentSubtitle = recent
-    ? `${placeTitle(recent.location, brandLabel(recent))} · ${brandLabel(recent)} · ${formatMoney(recent.cost, settings.currency)}`
+    ? `${sessionPlaceTitle(recent, brandLabel(recent), aliases)} · ${brandLabel(recent)}`
     : "No charges yet";
+  const recentPrice = recent ? formatMoney(recent.cost, settings.currency) : null;
   const homeCount = mine.filter(isHomeSession).length;
-  const homeRate = settings.homeElectricityRate;
-  const homeSubtitle =
-    homeRate != null && homeRate > 0
-      ? `S$${formatHomeRate(homeRate)}/kWh rate · ${homeCount} ${homeCount === 1 ? "session" : "sessions"}`
-      : homeCount > 0
-        ? `${homeCount} ${homeCount === 1 ? "session" : "sessions"}`
-        : "Set your home charging rate";
+  const active = primaryVehicle(settings);
+  const showHomeCharging = active?.homeChargingEnabled === true;
+  const homeRate = homeRateLabel(active?.homeRate ?? null);
+  const sessionWord = homeCount === 1 ? "session" : "sessions";
+  const homeSubtitle = homeRate ? `${homeRate} · ${homeCount} ${sessionWord}` : `${homeCount} ${sessionWord}`;
 
   return {
-    carName: carDisplayName(primaryVehicle(settings)),
+    carName: carDisplayName(active),
     monthSpend: spend,
     monthSpendLabel: spendLabel,
     monthRateLabel: rateLabel ?? "",
@@ -92,7 +99,17 @@ export function buildHomeDashboard(sessions: Session[], settings: Settings, now 
     cheapestMeta,
     cheapest,
     recentSubtitle,
+    recentPrice,
     homeSubtitle,
     homeSessions: homeCount,
+    showHomeCharging,
   };
+}
+
+export function cheapestMapsAddress(cheapest: NonNullable<ReturnType<typeof cheapestCharger>>): string {
+  return cheapest.address || cheapest.location;
+}
+
+export function sessionMapsAddress(session: Session): string {
+  return mapsAddress(session);
 }

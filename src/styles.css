@@ -8,6 +8,8 @@
   --surface: #FFFFFF;
   --ghost: #E8EEEA;
   --garage-wheel: #2C2C2E;
+  --garage-glass: rgba(255, 255, 255, 0.42);
+  --garage-silhouette: #7D8B84;
   --surface-tinted: rgba(0, 0, 0, 0.045);
   --segment-thumb: #FFFFFF;
   --thumb-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 0.5px 1px rgba(0, 0, 0, 0.06);
@@ -42,6 +44,8 @@
   --surface: #1C1C1E;
   --ghost: #24302B;
   --garage-wheel: #0B0D0C;
+  --garage-glass: rgba(255, 255, 255, 0.16);
+  --garage-silhouette: #8FA399;
   --surface-tinted: #2C2C2E;
   --segment-thumb: #3A3A3C;
   --thumb-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
@@ -1401,6 +1405,15 @@ input[type="time"],
 .change-photo { margin-top: 10px; color: var(--accent); font-size: 15px; }
 .remove-photo { color: var(--danger); font-size: 15px; }
 .edit-group { margin: 20px 16px 0; }
+.car-sheet-body.add .home-charging-fields { margin: 0; }
+.home-rate-row {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  padding-top: 10px;
+  padding-bottom: 8px;
+}
+.home-rate-row .row-label { font-size: 15px; }
+.home-rate-row .row-control { justify-content: flex-start; }
 .edit-group.remove-group { margin-top: 28px; }
 .picker { padding: 4px 16px 14px; }
 .trail {
@@ -1889,6 +1902,27 @@ select, input, textarea { background-color: transparent; }
 }
 .place-actions { display: flex; flex-direction: column; gap: 8px; }
 .place-actions .btn { min-height: 48px; height: auto; text-decoration: none; }
+.place-rename { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; }
+.place-rename .btn { min-height: 48px; }
+.place-rename-label { font-size: 13px; color: var(--muted); }
+.place-rename-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--input);
+  color: var(--ink);
+  font-size: 17px;
+}
+.place-rename-all {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  font-size: 15px;
+}
+.place-rename-all input { width: 22px; height: 22px; }
 .toast.place-toast { z-index: 80; }
 
 .home-top {
@@ -2063,7 +2097,7 @@ select, input, textarea { background-color: transparent; }
   -webkit-mask-image: radial-gradient(ellipse 56% 56% at 50% 50%, #000 84%, rgba(0, 0, 0, 0.5) 92%, transparent 100%);
   mask-image: radial-gradient(ellipse 56% 56% at 50% 50%, #000 84%, rgba(0, 0, 0, 0.5) 92%, transparent 100%);
 }
-.garage-silhouette { color: var(--accent); max-height: 168px; }
+.garage-silhouette { color: var(--garage-silhouette); max-height: 168px; }
 .garage-photo { border-radius: 16px; object-fit: cover; }
 
 .home-nudge { margin: 14px 16px 0; }
@@ -2134,11 +2168,18 @@ select, input, textarea { background-color: transparent; }
 .home-row-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .home-row-title { font-size: 17px; font-weight: 600; }
 .home-row-sub {
-  font-size: 13px;
-  color: var(--muted);
-  white-space: nowrap;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.home-row-price {
+  flex-shrink: 0;
+  font-size: 17px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .home-sample { margin-top: 8px; }

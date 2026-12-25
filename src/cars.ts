@@ -228,6 +228,11 @@ export function applyCarDraft(vehicle: Vehicle, draft: CarDraft, photo: string |
   const nickname = vehicle.nickname?.trim();
   if (nickname) next.nickname = nickname.slice(0, 40);
   if (photo) next.photoDataUrl = photo;
+  if (vehicle.homeChargingEnabled === true) next.homeChargingEnabled = true;
+  if (vehicle.homeChargingEnabled === false) next.homeChargingEnabled = false;
+  if (vehicle.homeRate != null && Number.isFinite(vehicle.homeRate) && vehicle.homeRate >= 0) {
+    next.homeRate = Math.round(vehicle.homeRate * 1000) / 1000;
+  }
   return next;
 }
 

@@ -59,7 +59,7 @@ describe("native platform helpers", () => {
     expect(statusBarBackground("dark")).toBe("#000000");
   });
 
-  it("shows Send to Tesla when the Web Share API exists", () => {
+  it("offers Share location when the Web Share API exists", () => {
     vi.stubGlobal("navigator", { share: async () => undefined });
     expect(canSharePlaces()).toBe(true);
     vi.stubGlobal("navigator", {});

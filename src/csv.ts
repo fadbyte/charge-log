@@ -1,4 +1,5 @@
 import { parseNum, roundMoney } from "./format";
+import { splitPlace } from "./places";
 import { normalizeSettings } from "./storage";
 import { addCustomProvider, sessionProviderName } from "./providers";
 import { providerById, PROVIDERS, type ChargeType, type ProviderId, type Session, type Settings, type Vehicle } from "./types";
@@ -8,6 +9,7 @@ const HEADER = [
   "id",
   "provider",
   "location",
+  "address",
   "started_at",
   "kwh",
   "cost",
@@ -43,6 +45,7 @@ export function toCsv(sessions: Session[], vehicles: Vehicle[] = []): string {
         cell(session.id),
         cell(sessionProviderName(session) ?? providerById(session.provider).name),
         cell(session.location),
+        cell(session.address ?? ""),
         cell(session.startedAt),
         session.kwh == null ? "" : String(session.kwh),
         session.cost.toFixed(2),
@@ -149,7 +152,7 @@ function vehicleIdFor(name: string, existing: Vehicle[], created: Vehicle[]): st
   if (!trimmed) return null;
   const found = [...existing, ...created].find((vehicle) => vehicle.name.toLowerCase() === trimmed.toLowerCase());
   if (found) return found.id;
-  const vehicle: Vehicle = { id: crypto.randomUUID(), name: trimmed, batteryKwh: 60 };
+  const vehicle: Vehicle = { id: crypto.randomUUID(), name: trimmed, batteryKwh: 60, homeChargingEnabled: false };
   created.push(vehicle);
   return vehicle.id;
 }
@@ -166,6 +169,7 @@ export function importCsv(text: string, existing: Vehicle[] = []): CsvImport {
   const header = table[0].map((item) => item.trim().toLowerCase().replace(/\s+/g, "_"));
   const providerCol = column(header, ["provider", "network", "charger"]);
   const locationCol = column(header, ["location", "site", "place"]);
+  const addressCol = column(header, ["address", "full_address", "street"]);
   const startedCol = column(header, ["started_at", "start", "datetime", "date_time", "timestamp"]);
   const dateCol = column(header, ["date"]);
   const timeCol = column(header, ["time"]);
@@ -199,10 +203,12 @@ export function importCsv(text: string, existing: Vehicle[] = []): CsvImport {
     const endSoc = optionalNumber(read(cells, endCol >= 0 ? endCol : afterCol));
     const batteryBefore = optionalNumber(read(cells, beforeCol)) ?? startSoc;
     const batteryAfter = optionalNumber(read(cells, afterCol)) ?? endSoc;
+    const split = splitPlace(read(cells, locationCol), read(cells, addressCol));
     sessions.push({
       id: crypto.randomUUID(),
       provider,
-      location: read(cells, locationCol),
+      location: split.location,
+      ...(split.address ? { address: split.address } : {}),
       startedAt,
       kwh,
       cost: roundMoney(cost),
