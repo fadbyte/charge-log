@@ -111,6 +111,29 @@ describe("storage migration", () => {
     expect(settings.vehicles[2].photoDataUrl).toBeUndefined();
   });
 
+  it("keeps place aliases and splits a stored full address", () => {
+    const database = databaseFromUnknown({
+      sessions: [
+        {
+          id: "mall",
+          provider: "tesla",
+          location: "City Square Mall, 180 Kitchener Rd, Singapore 208539",
+          startedAt: "2026-12-08T10:00:00+08:00",
+          kwh: 10,
+          cost: 6.8,
+        },
+      ],
+      settings: {
+        vehicles: [{ id: "y", name: "Tesla Model Y", batteryKwh: 60 }],
+        primaryVehicleId: "y",
+        placeAliases: { "city square mall, 180 kitchener rd, singapore 208539": "Office" },
+      },
+    });
+    expect(database.sessions[0].location).toBe("City Square Mall");
+    expect(database.sessions[0].address).toBe("City Square Mall, 180 Kitchener Rd, Singapore 208539");
+    expect(database.settings.placeAliases["city square mall, 180 kitchener rd, singapore 208539"]).toBe("Office");
+  });
+
   it("drops an oversized photo and ignores a non-image data url", () => {
     const huge = `data:image/jpeg;base64,${"a".repeat(400_000)}`;
     const settings = normalizeSettings({

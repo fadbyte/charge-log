@@ -41,12 +41,19 @@ export interface Vehicle {
   nickname?: string;
   /** JPEG or WebP data URL. Optional, and only stored on this phone. */
   photoDataUrl?: string;
+  /** Home charging for this car. Off unless the owner turns it on. */
+  homeChargingEnabled?: boolean;
+  /** Home electricity rate in S$ per kWh. 0 is allowed for free condo charging. */
+  homeRate?: number | null;
 }
 
 export interface Session {
   id: string;
   provider: ProviderId;
+  /** Short place name shown on cards, rows, and the garage status. */
   location: string;
+  /** Full street address for Maps, sharing, and matching. Optional. */
+  address?: string;
   /** ISO 8601, Singapore wall time when entered in the app. */
   startedAt: string;
   /** Null when the user logged a dollar amount without energy. */
@@ -92,6 +99,8 @@ export interface Settings {
   patternNudge: boolean;
   /** Providers added with + Add. Built-in names are not listed here. */
   customProviders: string[];
+  /** Custom short names keyed by a normalized full address or original place name. */
+  placeAliases: Record<string, string>;
 }
 
 export interface Database {
@@ -118,4 +127,5 @@ export const DEFAULT_SETTINGS: Settings = {
   homeElectricityRate: null,
   patternNudge: true,
   customProviders: [],
+  placeAliases: {},
 };

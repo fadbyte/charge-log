@@ -31,6 +31,6 @@ export function parseHomeRate(raw: string): number | null {
   const trimmed = raw.trim().replace(/,/g, "");
   if (!/^\d+(\.\d+)?$/.test(trimmed)) return null;
   const value = Number(trimmed);
-  if (!Number.isFinite(value) || value <= 0 || value > 5) return null;
+  if (!Number.isFinite(value) || value < 0 || value > 5) return null;
   return Math.round(value * 1000) / 1000;
 }

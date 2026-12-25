@@ -77,6 +77,7 @@ function settings(vehicles: Vehicle[], primary = vehicles[0]?.id ?? ""): Setting
     homeElectricityRate: null,
     patternNudge: true,
     customProviders: [],
+    placeAliases: {},
   };
 }
 

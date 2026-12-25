@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MODEL_Y_DARK, MODEL_Y_LIGHT, resolveCarVisual } from "./carVisuals";
+import { MODEL_Y_DARK, MODEL_Y_LIGHT, STUDIO_RENDER_CARS, resolveCarVisual, studioRenderSrc } from "./carVisuals";
+import { CAR_CATALOG } from "./cars";
 import type { Vehicle } from "./types";
 
 const base = "/charge-log/";
@@ -15,43 +16,66 @@ describe("car visual resolution", () => {
       kind: "render",
       src: `${base}${MODEL_Y_DARK}`,
       theme: "dark",
+      slug: "model-y",
     });
     expect(resolveCarVisual(modelY, "light", base)).toEqual({
       kind: "render",
       src: `${base}${MODEL_Y_LIGHT}`,
       theme: "light",
+      slug: "model-y",
     });
     expect(resolveCarVisual(modelY, "dark", "./")).toEqual({
       kind: "render",
       src: `./${MODEL_Y_DARK}`,
       theme: "dark",
+      slug: "model-y",
     });
   });
 
-  it("picks bundled Singapore EV silhouettes and a generic fallback", () => {
-    expect(resolveCarVisual(car({ brand: "Tesla", model: "Model 3", name: "Tesla Model 3" }), "light", base)).toEqual({
+  it("maps all 15 top Singapore EVs to studio render slugs", () => {
+    expect(STUDIO_RENDER_CARS).toHaveLength(15);
+    for (const item of STUDIO_RENDER_CARS) {
+      const brand = CAR_CATALOG.find((entry) => entry.name === item.brand);
+      expect(brand?.models).toContain(item.model);
+      const visual = resolveCarVisual(car({ brand: item.brand, model: item.model, name: `${item.brand} ${item.model}` }), "light", base);
+      expect(visual).toEqual({
+        kind: "render",
+        src: studioRenderSrc(item.slug, "light", base),
+        theme: "light",
+        slug: item.slug,
+      });
+      expect(studioRenderSrc(item.slug, "dark", "./")).toBe(`./cars/${item.slug}-dark.webp`);
+    }
+    expect(STUDIO_RENDER_CARS.map((item) => item.slug)).toEqual([
+      "model-y",
+      "byd-sealion-6",
+      "byd-sealion-7",
+      "byd-atto-3",
+      "byd-seal",
+      "byd-dolphin",
+      "byd-m6",
+      "tesla-model-3",
+      "mg-mg4",
+      "mg-zs-ev",
+      "hyundai-ioniq-5",
+      "hyundai-kona-ev",
+      "kia-ev6",
+      "aion-y-plus",
+      "volvo-ex30",
+    ]);
+  });
+
+  it("uses the generic silhouette for unlisted cars and My EV", () => {
+    expect(resolveCarVisual(car({ brand: "Hyundai", model: "Ioniq 6", name: "Hyundai Ioniq 6" }), "light", base)).toEqual({
       kind: "silhouette",
-      id: "tesla-model-3",
+      id: "generic",
     });
-    expect(resolveCarVisual(car({ brand: "BYD", model: "Atto 3", name: "BYD Atto 3" }), "dark", base).kind).toBe("silhouette");
-    expect(resolveCarVisual(car({ brand: "BYD", model: "Seal", name: "BYD Seal" }), "light", base)).toMatchObject({ id: "byd-seal" });
-    expect(resolveCarVisual(car({ brand: "BYD", model: "Dolphin", name: "BYD Dolphin" }), "light", base)).toMatchObject({
-      id: "byd-dolphin",
-    });
-    expect(resolveCarVisual(car({ brand: "BYD", model: "M6", name: "BYD M6" }), "light", base)).toMatchObject({ id: "byd-m6" });
-    expect(resolveCarVisual(car({ brand: "Hyundai", model: "Ioniq 5", name: "Hyundai Ioniq 5" }), "light", base)).toMatchObject({
-      id: "hyundai-ioniq-5",
-    });
-    expect(resolveCarVisual(car({ brand: "Hyundai", model: "Ioniq 6", name: "Hyundai Ioniq 6" }), "light", base)).toMatchObject({
-      id: "hyundai-ioniq-6",
-    });
-    expect(resolveCarVisual(car({ brand: "MG", model: "MG4", name: "MG4" }), "light", base)).toMatchObject({ id: "mg-mg4" });
-    expect(resolveCarVisual(car({ brand: "Kia", model: "EV6", name: "Kia EV6" }), "light", base)).toMatchObject({ id: "kia-ev6" });
     expect(resolveCarVisual(car({ brand: "Nissan", model: "Leaf", name: "Nissan Leaf" }), "light", base)).toEqual({
       kind: "silhouette",
       id: "generic",
     });
     expect(resolveCarVisual(null, "dark", base)).toEqual({ kind: "silhouette", id: "generic" });
+    expect(resolveCarVisual(car({ name: "Car" }), "light", base)).toEqual({ kind: "silhouette", id: "generic" });
   });
 
   it("lets a custom photo override the default render or silhouette", () => {

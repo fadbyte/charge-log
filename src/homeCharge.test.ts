@@ -17,6 +17,8 @@ describe("home charging", () => {
     expect(formatHomeRate(0.3)).toBe("0.30");
     expect(formatHomeRate(0.325)).toBe("0.325");
     expect(parseHomeRate("0.30")).toBe(0.3);
+    expect(parseHomeRate("0")).toBe(0);
+    expect(parseHomeRate("0.00")).toBe(0);
     expect(parseHomeRate("")).toBeNull();
     expect(parseHomeRate("9")).toBeNull();
   });

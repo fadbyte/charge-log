@@ -14,8 +14,9 @@ describe("Car-Hero Home redesign", () => {
   it("renders the Home bento, grouped rows, and Add charge bottom bar", () => {
     expect(home).toContain("THIS MONTH");
     expect(home).toContain("CHEAPEST CHARGER");
-    expect(home).toContain("Recent Charges");
+    expect(home).toContain("Last Charge");
     expect(home).toContain("Home Charging");
+    expect(home).toContain("home-row-price");
     expect(home).toContain("+ Add another car");
     expect(tabs).toContain("Add charge");
     expect(tabs).not.toContain(">Add<");
@@ -39,9 +40,9 @@ describe("Car-Hero Home redesign", () => {
   });
 
   it("loads Model Y renders from BASE_URL for Pages and Capacitor", () => {
-    expect(visuals).toContain("cars/model-y-dark.webp");
-    expect(visuals).toContain("cars/model-y-light.webp");
+    expect(visuals).toContain("cars/${slug}-${theme}.webp");
     expect(visuals).toContain("import.meta.env.BASE_URL");
+    expect(visuals).toContain("model-y");
     expect(home).not.toMatch(/tariff/i);
     expect(logs).not.toMatch(/tariff/i);
   });

@@ -4,36 +4,71 @@ import type { Vehicle } from "./types";
 export const MODEL_Y_DARK = "cars/model-y-dark.webp";
 export const MODEL_Y_LIGHT = "cars/model-y-light.webp";
 
-export const SILHOUETTE_IDS = [
-  "tesla-model-3",
-  "byd-atto-3",
-  "byd-seal",
-  "byd-dolphin",
-  "byd-m6",
-  "hyundai-ioniq-5",
-  "hyundai-ioniq-6",
-  "mg-mg4",
-  "kia-ev6",
-  "generic",
+/** Top Singapore EVs with studio renders at `cars/<slug>-${theme}.webp`. */
+export const STUDIO_RENDER_CARS = [
+  { brand: "Tesla", model: "Model Y", slug: "model-y" },
+  { brand: "BYD", model: "Sealion 6", slug: "byd-sealion-6" },
+  { brand: "BYD", model: "Sealion 7", slug: "byd-sealion-7" },
+  { brand: "BYD", model: "Atto 3", slug: "byd-atto-3" },
+  { brand: "BYD", model: "Seal", slug: "byd-seal" },
+  { brand: "BYD", model: "Dolphin", slug: "byd-dolphin" },
+  { brand: "BYD", model: "M6", slug: "byd-m6" },
+  { brand: "Tesla", model: "Model 3", slug: "tesla-model-3" },
+  { brand: "MG", model: "MG4", slug: "mg-mg4" },
+  { brand: "MG", model: "ZS EV", slug: "mg-zs-ev" },
+  { brand: "Hyundai", model: "Ioniq 5", slug: "hyundai-ioniq-5" },
+  { brand: "Hyundai", model: "Kona Electric", slug: "hyundai-kona-ev" },
+  { brand: "Kia", model: "EV6", slug: "kia-ev6" },
+  { brand: "AION", model: "Y Plus", slug: "aion-y-plus" },
+  { brand: "Volvo", model: "EX30", slug: "volvo-ex30" },
 ] as const;
+
+export type StudioRenderSlug = (typeof STUDIO_RENDER_CARS)[number]["slug"];
+
+export const SILHOUETTE_IDS = ["generic"] as const;
 
 export type SilhouetteId = (typeof SILHOUETTE_IDS)[number];
 
 export type CarVisual =
   | { kind: "photo"; src: string }
-  | { kind: "render"; src: string; theme: "light" | "dark" }
+  | { kind: "render"; src: string; theme: "light" | "dark"; slug: StudioRenderSlug }
   | { kind: "silhouette"; id: SilhouetteId };
 
-const SILHOUETTE_BY_KEY: Readonly<Record<string, SilhouetteId>> = {
-  "tesla|model 3": "tesla-model-3",
-  "byd|atto 3": "byd-atto-3",
-  "byd|seal": "byd-seal",
-  "byd|dolphin": "byd-dolphin",
-  "byd|m6": "byd-m6",
-  "hyundai|ioniq 5": "hyundai-ioniq-5",
-  "hyundai|ioniq 6": "hyundai-ioniq-6",
-  "mg|mg4": "mg-mg4",
-  "kia|ev6": "kia-ev6",
+const SLUG_BY_KEY: Readonly<Record<string, StudioRenderSlug>> = Object.fromEntries(
+  STUDIO_RENDER_CARS.map((car) => [`${car.brand.toLowerCase()}|${car.model.toLowerCase()}`, car.slug]),
+);
+
+const NAME_ALIASES: Readonly<Record<string, string>> = {
+  "tesla model y": "tesla|model y",
+  "model y": "tesla|model y",
+  "tesla model 3": "tesla|model 3",
+  "model 3": "tesla|model 3",
+  "byd sealion 6": "byd|sealion 6",
+  "sealion 6": "byd|sealion 6",
+  "byd sealion 7": "byd|sealion 7",
+  "sealion 7": "byd|sealion 7",
+  "byd atto 3": "byd|atto 3",
+  "atto 3": "byd|atto 3",
+  "byd seal": "byd|seal",
+  seal: "byd|seal",
+  "byd dolphin": "byd|dolphin",
+  dolphin: "byd|dolphin",
+  "byd m6": "byd|m6",
+  m6: "byd|m6",
+  mg4: "mg|mg4",
+  "mg mg4": "mg|mg4",
+  "mg zs ev": "mg|zs ev",
+  "zs ev": "mg|zs ev",
+  "hyundai ioniq 5": "hyundai|ioniq 5",
+  "ioniq 5": "hyundai|ioniq 5",
+  "hyundai kona electric": "hyundai|kona electric",
+  "kona electric": "hyundai|kona electric",
+  "kia ev6": "kia|ev6",
+  ev6: "kia|ev6",
+  "aion y plus": "aion|y plus",
+  "y plus": "aion|y plus",
+  "volvo ex30": "volvo|ex30",
+  ex30: "volvo|ex30",
 };
 
 function catalogKey(vehicle: Vehicle | null | undefined): string {
@@ -42,25 +77,22 @@ function catalogKey(vehicle: Vehicle | null | undefined): string {
   const model = (vehicle.model ?? "").trim().toLowerCase();
   if (brand && model) return `${brand}|${model}`;
   const makeModel = carMakeModel(vehicle).toLowerCase();
-  if (makeModel === "tesla model y" || makeModel === "model y") return "tesla|model y";
-  if (makeModel === "tesla model 3" || makeModel === "model 3") return "tesla|model 3";
-  if (makeModel === "byd atto 3" || makeModel === "atto 3") return "byd|atto 3";
-  if (makeModel === "byd seal" || makeModel === "seal") return "byd|seal";
-  if (makeModel === "byd dolphin" || makeModel === "dolphin") return "byd|dolphin";
-  if (makeModel === "byd m6" || makeModel === "m6") return "byd|m6";
-  if (makeModel === "hyundai ioniq 5" || makeModel === "ioniq 5") return "hyundai|ioniq 5";
-  if (makeModel === "hyundai ioniq 6" || makeModel === "ioniq 6") return "hyundai|ioniq 6";
-  if (makeModel === "mg4" || makeModel === "mg mg4") return "mg|mg4";
-  if (makeModel === "kia ev6" || makeModel === "ev6") return "kia|ev6";
-  return brand && model ? `${brand}|${model}` : "";
+  return NAME_ALIASES[makeModel] ?? (brand && model ? `${brand}|${model}` : "");
+}
+
+export function studioRenderSrc(
+  slug: StudioRenderSlug,
+  theme: "light" | "dark",
+  baseUrl = import.meta.env.BASE_URL,
+): string {
+  return `${baseUrl}cars/${slug}-${theme}.webp`;
 }
 
 export function modelYRenderSrc(theme: "light" | "dark", baseUrl = import.meta.env.BASE_URL): string {
-  const file = theme === "dark" ? MODEL_Y_DARK : MODEL_Y_LIGHT;
-  return `${baseUrl}${file}`;
+  return studioRenderSrc("model-y", theme, baseUrl);
 }
 
-/** Photo override, then Model Y studio render, then a bundled silhouette, then the generic EV. */
+/** Photo override, then a studio render for a listed SG EV, then the generic EV silhouette. */
 export function resolveCarVisual(
   vehicle: Vehicle | null | undefined,
   theme: "light" | "dark",
@@ -68,9 +100,7 @@ export function resolveCarVisual(
 ): CarVisual {
   const photo = vehicle?.photoDataUrl?.trim();
   if (photo) return { kind: "photo", src: photo };
-  const key = catalogKey(vehicle);
-  if (key === "tesla|model y") return { kind: "render", src: modelYRenderSrc(theme, baseUrl), theme };
-  const silhouette = SILHOUETTE_BY_KEY[key];
-  if (silhouette) return { kind: "silhouette", id: silhouette };
+  const slug = SLUG_BY_KEY[catalogKey(vehicle)];
+  if (slug) return { kind: "render", src: studioRenderSrc(slug, theme, baseUrl), theme, slug };
   return { kind: "silhouette", id: "generic" };
 }

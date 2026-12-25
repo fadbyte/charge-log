@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { nudgeSettingsCopy } from "./nudge";
 import { applyTheme, readAppearance, resolveTheme, writeAppearance, type Appearance } from "./theme";
 import { applyCarDraft, type CarDraft } from "./cars";
-import { AddCarSheet, EditCarSheet } from "./components/CarSheets";
+import { AddCarSheet, EditCarSheet, parseHomeChargingDraft, type HomeChargingDraft } from "./components/CarSheets";
+import type { PlaceRow } from "./expandedInsights";
 import { ConfirmSheet } from "./components/ConfirmSheet";
 import { HomeScreen } from "./components/HomeScreen";
 import { InsightsScreen } from "./components/InsightsScreen";
@@ -13,11 +14,12 @@ import { TabBar } from "./components/TabBar";
 import { applyCsvImport, toCsv } from "./csv";
 import { formatMoney } from "./format";
 import { exportCsvFile, hapticLight, syncStatusBar } from "./native";
+import { renamePlaceSessions, withPlaceAlias } from "./places";
 import { applySample } from "./sample";
 import { hydrateNativeDatabase, isPersistent, loadDatabase, normalizeSettings, saveDatabase } from "./storage";
 import { withCustomProvider } from "./providers";
 import { providerById, type Database, type Session, type Settings } from "./types";
-import { carDisplayName, defaultVehicleId, needsCarSetup, resolveVehicleId, settingsAfterCarRemoval, withAddedCar } from "./vehicles";
+import { carDisplayName, defaultVehicleId, needsCarSetup, primaryVehicle, resolveVehicleId, sessionsForActiveCar, settingsAfterCarRemoval, withAddedCar } from "./vehicles";
 
 type CarSheetState = { mode: "add"; then: "home" | "charge" } | { mode: "edit"; id: string };
 
@@ -128,17 +130,40 @@ export default function App() {
     updateSettings({ primaryVehicleId: id, lastVehicleId: id });
   }
 
-  function saveSession(session: Session, homeRate?: number | null) {
+  function saveSession(session: Session, homeRate?: number | null, renameAll = false) {
     const current = databaseRef.current;
-    const exists = current.sessions.some((item) => item.id === session.id);
-    const sessions = exists
+    const previous = current.sessions.find((item) => item.id === session.id) ?? null;
+    const exists = previous != null;
+    let sessions = exists
       ? current.sessions.map((item) => (item.id === session.id ? session : item))
       : [...current.sessions, session];
-    let settings = {
+    let placeAliases = current.settings.placeAliases ?? {};
+    if (session.address || session.location) {
+      placeAliases = withPlaceAlias(placeAliases, [session.address, previous?.address, previous?.location, session.location], session.location);
+    }
+    if (renameAll && previous) {
+      sessions = renamePlaceSessions(
+        sessions,
+        { location: previous.location, address: previous.address, sessionId: session.id },
+        session.location,
+        true,
+      );
+    }
+    let settings: Settings = {
       ...current.settings,
+      placeAliases,
       ...(session.vehicleId ? { lastVehicleId: session.vehicleId } : {}),
-      ...(homeRate != null && homeRate > 0 ? { homeElectricityRate: homeRate } : {}),
     };
+    if (homeRate != null && homeRate >= 0 && session.vehicleId) {
+      settings = {
+        ...settings,
+        vehicles: settings.vehicles.map((vehicle) =>
+          vehicle.id === session.vehicleId
+            ? { ...vehicle, homeChargingEnabled: true, homeRate }
+            : vehicle,
+        ),
+      };
+    }
     if (session.providerName) settings = withCustomProvider(settings, session.providerName).settings;
     persist({ ...current, sessions, settings });
     void hapticLight();
@@ -251,14 +276,19 @@ export default function App() {
     setScreen({ name: "form", id: null, back: screen.name === "logs" ? "logs" : "home" });
   }
 
-  function addCar(draft: CarDraft, photo: string | null, then: "home" | "charge") {
+  function withHome(vehicle: NonNullable<ReturnType<typeof applyCarDraft>>, home: HomeChargingDraft) {
+    const parsed = parseHomeChargingDraft(home);
+    return { ...vehicle, homeChargingEnabled: parsed.homeChargingEnabled, homeRate: parsed.homeRate };
+  }
+
+  function addCar(draft: CarDraft, photo: string | null, home: HomeChargingDraft, then: "home" | "charge") {
     const vehicle = applyCarDraft(
       { id: crypto.randomUUID(), name: "", batteryKwh: database.settings.batteryKwh || 60 },
       draft,
       photo,
     );
     if (!vehicle) return;
-    const next = withAddedCar(database.settings, vehicle, database.sessions.length);
+    const next = withAddedCar(database.settings, withHome(vehicle, home), database.sessions.length);
     updateSettings({
       vehicles: next.vehicles,
       primaryVehicleId: next.primaryVehicleId,
@@ -270,7 +300,7 @@ export default function App() {
     if (then === "charge") setScreen({ name: "form", id: null, back: "home" });
   }
 
-  function saveCar(draft: CarDraft, photo: string | null, makePrimary: boolean, nickname = "") {
+  function saveCar(draft: CarDraft, photo: string | null, makePrimary: boolean, nickname = "", home?: HomeChargingDraft) {
     if (carSheet?.mode !== "edit") return;
     const current = database.settings.vehicles.find((item) => item.id === carSheet.id);
     if (!current) return;
@@ -279,11 +309,26 @@ export default function App() {
     const trimmed = nickname.trim().slice(0, 40);
     if (trimmed) vehicle.nickname = trimmed;
     else delete vehicle.nickname;
+    const saved = home ? withHome(vehicle, home) : vehicle;
     updateSettings({
-      vehicles: database.settings.vehicles.map((item) => (item.id === current.id ? vehicle : item)),
+      vehicles: database.settings.vehicles.map((item) => (item.id === current.id ? saved : item)),
       ...(makePrimary ? { primaryVehicleId: current.id } : {}),
     });
     setCarSheet(null);
+  }
+
+  function renamePlace(place: PlaceRow, shortName: string, updateAll: boolean) {
+    const current = databaseRef.current;
+    const sessions = updateAll
+      ? renamePlaceSessions(current.sessions, { location: place.shortName, address: place.address }, shortName, true)
+      : current.sessions;
+    persist({
+      sessions,
+      settings: {
+        ...current.settings,
+        placeAliases: withPlaceAlias(current.settings.placeAliases ?? {}, [place.address, place.shortName], shortName),
+      },
+    });
   }
 
   function removeVehicle(id: string) {
@@ -342,7 +387,11 @@ export default function App() {
           onSelectCar={selectCar}
           onLogs={() => setScreen({ name: "logs" })}
           onInsights={() => setScreen({ name: "insights" })}
-          onHomeCharging={() => openSettings("home", { focus: "home-rate" })}
+          onHomeCharging={() => {
+            const active = primaryVehicle(database.settings);
+            if (active) setCarSheet({ mode: "edit", id: active.id });
+          }}
+          onRenamePlace={renamePlace}
         />
       )}
       {screen.name === "logs" && (
@@ -360,6 +409,7 @@ export default function App() {
           settings={database.settings}
           onAdd={openCharge}
           onBack={() => setScreen({ name: "home" })}
+          onRenamePlace={renamePlace}
         />
       )}
       {screen.name === "settings" && (
@@ -373,7 +423,6 @@ export default function App() {
               screen.back === "insights" ? { name: "insights" } : screen.back === "logs" ? { name: "logs" } : { name: "home" },
             )
           }
-          focusHomeRate={screen.focus === "home-rate"}
           startAdding={screen.addCar === true}
           onExport={exportCsv}
           onImport={(file) => void importCsv(file)}
@@ -384,7 +433,7 @@ export default function App() {
             writeAppearance(next);
             setAppearance(next);
           }}
-          nudgeCopy={nudgeSettingsCopy(database.sessions)}
+          nudgeCopy={nudgeSettingsCopy(sessionsForActiveCar(database.sessions, database.settings))}
         />
       )}
       {screen.name === "form" && (
@@ -392,9 +441,9 @@ export default function App() {
           key={screen.id ?? "new"}
           session={screen.id ? editing : null}
           currency={database.settings.currency}
-          homeElectricityRate={database.settings.homeElectricityRate}
           vehicles={database.settings.vehicles}
           customProviders={database.settings.customProviders}
+          placeAliases={database.settings.placeAliases}
           initialVehicleId={defaultVehicleId(database.settings, screen.id ? editing : null)}
           onRememberProvider={rememberProvider}
           onClose={(dirty) => {
@@ -411,7 +460,7 @@ export default function App() {
               onConfirm: () => setScreen(back),
             });
           }}
-          onSave={(session, homeRate) => saveSession(session, homeRate)}
+          onSave={(session, homeRate, renameAll) => saveSession(session, homeRate, renameAll)}
           onDelete={() => {
             if (screen.id) deleteSession(screen.id);
           }}
@@ -433,7 +482,7 @@ export default function App() {
       )}
 
       {carSheet?.mode === "add" && (
-        <AddCarSheet onClose={() => setCarSheet(null)} onAdd={(draft, photo) => addCar(draft, photo, carSheet.then)} />
+        <AddCarSheet onClose={() => setCarSheet(null)} onAdd={(draft, photo, home) => addCar(draft, photo, home, carSheet.then)} />
       )}
       {carSheet?.mode === "edit" && editingCar && (
         <EditCarSheet

@@ -11,6 +11,7 @@ import {
   type Vehicle,
 } from "./types";
 import { normalizeCustomProviders, sessionProviderName } from "./providers";
+import { isHomeSession, splitPlace } from "./places";
 import { isUntouchedPlaceholder } from "./vehicles";
 import { isNativePlatform, mirrorNativeBackup, readNativeBackup, shouldRestoreNativeBackup } from "./native";
 
@@ -51,6 +52,7 @@ function freshSettings(): Settings {
     homeElectricityRate: null,
     patternNudge: true,
     customProviders: [],
+    placeAliases: {},
   };
 }
 
@@ -106,7 +108,29 @@ function normalizeVehicle(value: unknown, fallbackPack: number): Vehicle | null 
   if (model) vehicle.model = model;
   if (nickname) vehicle.nickname = nickname;
   if (photoDataUrl) vehicle.photoDataUrl = photoDataUrl;
+  if (row.homeChargingEnabled === true) vehicle.homeChargingEnabled = true;
+  if (row.homeChargingEnabled === false) vehicle.homeChargingEnabled = false;
+  const homeRate = finite(row.homeRate);
+  if (homeRate != null && homeRate >= 0 && homeRate <= 5) vehicle.homeRate = Math.round(homeRate * 1000) / 1000;
   return vehicle;
+}
+
+function normalizePlaceAliases(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const aliases: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof raw !== "string") continue;
+    const normalized = key.trim().toLowerCase().replace(/\s+/g, " ");
+    const name = raw.trim().slice(0, 80);
+    if (normalized && name) aliases[normalized] = name;
+  }
+  return aliases;
+}
+
+function homeRateValue(value: unknown): number | null {
+  const rate = finite(value);
+  if (rate == null || rate < 0 || rate > 5) return null;
+  return Math.round(rate * 1000) / 1000;
 }
 
 export function normalizeSettings(value: unknown): Settings {
@@ -150,6 +174,7 @@ export function normalizeSettings(value: unknown): Settings {
     homeElectricityRate: rate != null && rate > 0 && rate <= 5 ? Math.round(rate * 1000) / 1000 : null,
     patternNudge: row.patternNudge === false ? false : true,
     customProviders: normalizeCustomProviders(row.customProviders),
+    placeAliases: normalizePlaceAliases(row.placeAliases),
   };
 }
 
@@ -182,10 +207,12 @@ function normalizeSession(value: unknown): Session | null {
   const batteryAfter = soc(row.batteryAfter);
   const startSoc = soc(row.startSoc) ?? batteryBefore;
   const endSoc = soc(row.endSoc) ?? batteryAfter;
+  const split = splitPlace(typeof row.location === "string" ? row.location : "", typeof row.address === "string" ? row.address : "");
   return {
     id: row.id,
     provider: row.provider,
-    location: typeof row.location === "string" ? row.location : "",
+    location: split.location,
+    ...(split.address ? { address: split.address } : {}),
     startedAt: row.startedAt,
     kwh,
     cost,
@@ -237,7 +264,24 @@ export function databaseFromUnknown(value: unknown): Database {
       lastVehicleId: null,
     });
   }
+  settings = migrateHomeCharging(settings, sessions, settingsInput);
   return { sessions, settings };
+}
+
+/** Existing home-rate or Home sessions turn home charging on for cars that have not chosen yet. */
+function migrateHomeCharging(settings: Settings, sessions: Session[], raw: Partial<Settings>): Settings {
+  const savedRate = homeRateValue(raw.homeElectricityRate) ?? (settings.homeElectricityRate != null ? settings.homeElectricityRate : null);
+  const hasHomeSessions = sessions.some(isHomeSession);
+  if (savedRate == null && !hasHomeSessions) return settings;
+  let changed = false;
+  const vehicles = settings.vehicles.map((vehicle) => {
+    if (vehicle.homeChargingEnabled === true || vehicle.homeChargingEnabled === false) return vehicle;
+    changed = true;
+    const next = { ...vehicle, homeChargingEnabled: true };
+    if (vehicle.homeRate == null && savedRate != null) next.homeRate = savedRate;
+    return next;
+  });
+  return changed ? { ...settings, vehicles } : settings;
 }
 
 export function loadDatabase(): Database {

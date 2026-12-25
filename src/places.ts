@@ -2,6 +2,8 @@ import { knownEnergy, sumMoney } from "./format";
 import { brandLabel, sessionProviderName } from "./providers";
 import type { ProviderId, Session } from "./types";
 
+export type PlaceAliases = Record<string, string>;
+
 /**
  * Card title for an address. The part before the first comma, without a
  * trailing "Singapore 123456" or a bare postal code. A leading street number
@@ -37,6 +39,128 @@ function stripPlacePart(part: string): string {
 /** Place shown on a card: the short address, or the brand when there is no address. */
 export function placeTitle(location: string, brand: string): string {
   return shortName(location) || brand;
+}
+
+export function normalizePlaceKey(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+export function looksLikeFullAddress(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  return trimmed.includes(",") || /\bsingapore\s+\d{6}\b/i.test(trimmed) || /\b\d{6}\b/.test(trimmed);
+}
+
+export function mapsAddress(session: Pick<Session, "location" | "address">): string {
+  return session.address?.trim() || session.location.trim();
+}
+
+export function placeGroupKey(session: Pick<Session, "location" | "address">): string {
+  return mapsAddress(session);
+}
+
+export function lookupPlaceAlias(
+  aliases: PlaceAliases | undefined,
+  address?: string | null,
+  location?: string | null,
+): string | null {
+  if (!aliases) return null;
+  for (const raw of [address, location]) {
+    const key = raw ? normalizePlaceKey(raw) : "";
+    if (!key) continue;
+    const hit = aliases[key]?.trim();
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** Split a stored place into the short name and optional full address. */
+export function splitPlace(location: string, address?: string | null): { location: string; address?: string } {
+  const full = address?.trim() ?? "";
+  const raw = location.trim();
+  if (full) {
+    const short = raw && !looksLikeFullAddress(raw) ? raw : shortName(full) || raw || full;
+    return short === full ? { location: short, address: full } : { location: short, address: full };
+  }
+  if (looksLikeFullAddress(raw)) {
+    const short = shortName(raw) || raw;
+    return short === raw ? { location: raw, address: raw } : { location: short, address: raw };
+  }
+  return { location: raw };
+}
+
+export function sessionPlaceTitle(
+  session: Pick<Session, "location" | "address">,
+  brand: string,
+  aliases: PlaceAliases = {},
+): string {
+  const alias = lookupPlaceAlias(aliases, session.address, session.location);
+  if (alias) return alias;
+  if (session.address?.trim()) {
+    const stored = session.location.trim();
+    if (stored && !looksLikeFullAddress(stored)) return stored;
+    return shortName(session.address) || stored || brand;
+  }
+  return placeTitle(session.location, brand);
+}
+
+export function applyPlaceAliasToDraft(
+  location: string,
+  address: string,
+  aliases: PlaceAliases = {},
+): { location: string; address: string } {
+  const split = splitPlace(location, address);
+  const alias = lookupPlaceAlias(aliases, split.address, split.location || location);
+  return { location: alias || split.location, address: split.address ?? "" };
+}
+
+export function withPlaceAlias(
+  aliases: PlaceAliases,
+  keys: Array<string | null | undefined>,
+  short: string,
+): PlaceAliases {
+  const next = { ...aliases };
+  const name = short.trim().slice(0, 80);
+  if (!name) return next;
+  for (const key of keys) {
+    const normalized = key ? normalizePlaceKey(key) : "";
+    if (normalized) next[normalized] = name;
+  }
+  return next;
+}
+
+export function sessionMatchesPlace(
+  session: Pick<Session, "location" | "address">,
+  match: { location?: string; address?: string },
+): boolean {
+  const keys = new Set(
+    [match.address, match.location].filter((value): value is string => Boolean(value?.trim())).map(normalizePlaceKey),
+  );
+  if (keys.size === 0) return false;
+  return [session.address, session.location]
+    .filter((value): value is string => Boolean(value?.trim()))
+    .some((value) => keys.has(normalizePlaceKey(value)));
+}
+
+export function renamePlaceSessions(
+  sessions: Session[],
+  match: { location?: string; address?: string; sessionId?: string },
+  shortNameValue: string,
+  updateAll: boolean,
+): Session[] {
+  const name = shortNameValue.trim().slice(0, 80);
+  if (!name) return sessions;
+  return sessions.map((session) => {
+    const hit = updateAll ? sessionMatchesPlace(session, match) : session.id === match.sessionId;
+    if (!hit) return session;
+    const address = session.address?.trim() || (looksLikeFullAddress(session.location) ? session.location.trim() : session.address);
+    return {
+      ...session,
+      location: name,
+      ...(address ? { address } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+  });
 }
 
 export function mapsDirectionUrl(address: string): string {
@@ -120,16 +244,24 @@ export interface FrequentPlace {
   shortName: string;
   brand: string;
   visits: number;
+  address: string;
 }
 
-export function mostFrequentPlace(sessions: Session[]): FrequentPlace | null {
+export function mostFrequentPlace(sessions: Session[], aliases: PlaceAliases = {}): FrequentPlace | null {
   const groups = groupLocations(sessions, false);
   const ranked = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   const top = ranked[0];
   if (!top) return null;
   const [location, list] = top;
   const brand = dominantBrand(list);
-  return { location, shortName: placeTitle(location, brand), brand, visits: list.length };
+  const sample = list[0];
+  return {
+    location,
+    shortName: sample ? sessionPlaceTitle(sample, brand, aliases) : placeTitle(location, brand),
+    brand,
+    visits: list.length,
+    address: sample ? mapsAddress(sample) : location,
+  };
 }
 
 export interface ChargerAverage {
@@ -140,17 +272,18 @@ export interface ChargerAverage {
   sessions: number;
   cost: number;
   kwh: number;
+  address: string;
 }
 
 /**
  * Public location with the lowest average S$/kWh.
  * Home is excluded. Only sessions with kWh above zero count toward the average.
  */
-export function cheapestCharger(sessions: Session[]): ChargerAverage | null {
+export function cheapestCharger(sessions: Session[], aliases: PlaceAliases = {}): ChargerAverage | null {
   const groups = new Map<string, Session[]>();
   for (const session of sessions) {
     if (isHomeSession(session)) continue;
-    const location = session.location.trim();
+    const location = placeGroupKey(session);
     if (!location || knownEnergy(session.kwh) == null) continue;
     const list = groups.get(location) ?? [];
     list.push(session);
@@ -162,14 +295,16 @@ export function cheapestCharger(sessions: Session[]): ChargerAverage | null {
     const cost = sumMoney(list.map((session) => (Number.isFinite(session.cost) ? session.cost : 0)));
     if (!(kwh > 0)) continue;
     const brand = dominantBrand(list);
+    const sample = list[0];
     const candidate: ChargerAverage = {
       location,
-      shortName: placeTitle(location, brand),
+      shortName: sample ? sessionPlaceTitle(sample, brand, aliases) : placeTitle(location, brand),
       brand,
       rate: cost / kwh,
       sessions: list.length,
       cost,
       kwh,
+      address: sample ? mapsAddress(sample) : location,
     };
     if (cheaper(candidate, best)) best = candidate;
   }
@@ -187,7 +322,7 @@ function cheaper(candidate: ChargerAverage, best: ChargerAverage | null): boolea
 function groupLocations(sessions: Session[], pricedOnly: boolean): Map<string, Session[]> {
   const groups = new Map<string, Session[]>();
   for (const session of sessions) {
-    const location = session.location.trim();
+    const location = placeGroupKey(session);
     if (!location) continue;
     if (pricedOnly && knownEnergy(session.kwh) == null) continue;
     const list = groups.get(location) ?? [];
