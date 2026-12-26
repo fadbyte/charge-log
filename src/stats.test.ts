@@ -28,7 +28,7 @@ function withExtras(patch: Partial<Session> & Pick<Session, "id" | "startedAt" |
 }
 
 describe("sample home", () => {
-  const home = buildHome(sampleSessions(), now);
+  const home = buildHome(sampleSessions(now), now);
 
   it("totals December", () => {
     expect(home.spend).toBe(64.18);
@@ -51,7 +51,7 @@ describe("sample home", () => {
 });
 
 describe("sample insights", () => {
-  const sessions = sampleSessions();
+  const sessions = sampleSessions(now);
   const cards = buildInsights(sessions, settings(), now);
 
   it("shows price and the month change, and hides cards that need more data", () => {
@@ -110,7 +110,7 @@ describe("conditional insights", () => {
   });
 
   it("compares this month with a petrol figure", () => {
-    const card = buildInsights(sampleSessions(), settings({ petrolMonthly: 280 }), now).find((item) => item.id === "petrol");
+    const card = buildInsights(sampleSessions(now), settings({ petrolMonthly: 280 }), now).find((item) => item.id === "petrol");
     expect(card?.kicker).toBe("Vs petrol / diesel");
     expect(card?.stat).toBe("S$215.82 saved");
     expect(card?.body).toContain("S$64.18");

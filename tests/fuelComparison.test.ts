@@ -31,7 +31,7 @@ function session(patch: Partial<Session> & Pick<Session, "id" | "startedAt" | "c
 
 describe("Vs petrol / diesel comparison", () => {
   it("returns savings copy when petrolMonthly is set and charging spend is lower", () => {
-    const card = petrolComparison(sampleSessions(), settings({ petrolMonthly: 280 }), now);
+    const card = petrolComparison(sampleSessions(now), settings({ petrolMonthly: 280 }), now);
     expect(card).not.toBeNull();
     expect(card?.kicker).toBe("Vs petrol / diesel");
     expect(card?.stat).toBe("S$215.82 saved");
@@ -60,8 +60,8 @@ describe("Vs petrol / diesel comparison", () => {
   });
 
   it("stays hidden when petrolMonthly is unset or 0, or when there is no charging spend", () => {
-    expect(petrolComparison(sampleSessions(), settings({ petrolMonthly: null }), now)).toBeNull();
-    expect(petrolComparison(sampleSessions(), settings({ petrolMonthly: 0 }), now)).toBeNull();
+    expect(petrolComparison(sampleSessions(now), settings({ petrolMonthly: null }), now)).toBeNull();
+    expect(petrolComparison(sampleSessions(now), settings({ petrolMonthly: 0 }), now)).toBeNull();
     expect(petrolComparison([], settings({ petrolMonthly: 280 }), now)).toBeNull();
     expect(
       petrolComparison(

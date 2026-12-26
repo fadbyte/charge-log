@@ -71,12 +71,12 @@ describe("v17 polish bundle", () => {
     expect(css).toContain("#141C19");
   });
 
-  it("bumps the service worker to v17 and caches car WebPs on demand", () => {
+  it("bumps the service worker to v18 and caches car WebPs on demand", () => {
     const config = readFileSync("vite.config.ts", "utf8");
-    expect(config).toContain('cacheId: "charge-log-v17"');
+    expect(config).toContain('cacheId: "charge-log-v18"');
     expect(config).toContain('globIgnores: ["cars/*.webp"]');
     expect(config).not.toContain("cars/model-y-dark.webp");
-    expect(config).toContain("charge-log-v17-cars");
+    expect(config).toContain("charge-log-v18-cars");
     expect(config).toContain("\\/cars\\/[^/]+\\.webp$/i");
     expect(config).toContain('handler: "CacheFirst"');
     expect(config).toContain("maxEntries: 40");
