@@ -18,6 +18,10 @@ export interface HomeDashboard {
   lastMonthSpend: number;
   lastMonthSpendLabel: string;
   lastMonthMeta: string;
+  monthlyAverage: number;
+  monthlyAverageLabel: string;
+  monthlyAverageMeta: string;
+  monthlyAverageMonths: number;
   statusLine: string;
   lastPlace: string | null;
   cheapestRateLabel: string | null;
@@ -85,6 +89,33 @@ export function lastMonthMeta(sessions: Session[], currency: string): string {
   return rateAndLogs(sessions, currency);
 }
 
+/** Distinct calendar months (`YYYY-MM`) that have at least one log. */
+export function monthsWithLogs(sessions: Session[]): number {
+  return new Set(sessions.map((session) => monthKey(session.startedAt))).size;
+}
+
+/**
+ * Average monthly spend: total spend divided by the number of distinct
+ * calendar months that have at least one log. Zero logs yields 0.
+ */
+export function monthlyAverageSpend(sessions: Session[]): { average: number; months: number; spend: number } {
+  const months = monthsWithLogs(sessions);
+  const spend = spendOf(sessions);
+  if (months === 0) return { average: 0, months: 0, spend: 0 };
+  return { average: spend / months, months, spend };
+}
+
+/** Second line under Monthly average: month count, or a quiet empty line. */
+export function monthlyAverageMeta(months: number): string {
+  if (months <= 0) return "No logs yet";
+  return `Across ${months} ${months === 1 ? "month" : "months"}`;
+}
+
+/** Compact monthly-average figure, e.g. `S$42.00/mo`. */
+export function monthlyAverageLabel(average: number, currency: string): string {
+  return `${formatMoney(average, currency)}/mo`;
+}
+
 /**
  * This-month subtitle. When both months have spend, show the rounded
  * month-over-month change. Otherwise fall back to rate and logs.
@@ -106,7 +137,7 @@ export function thisMonthMeta(
   return { text: rateAndLogs(thisMonth, currency), tone: "muted" };
 }
 
-/** Compact Home copy for the garage card, bento, and grouped rows. */
+/** Compact Home copy for the garage card, monthly spend card, and grouped rows. */
 export function buildHomeDashboard(sessions: Session[], settings: Settings, now = new Date()): HomeDashboard {
   const mine = sessionsForActiveCar(sessions, settings);
   const aliases = settings.placeAliases ?? {};
@@ -122,6 +153,7 @@ export function buildHomeDashboard(sessions: Session[], settings: Settings, now 
   const logs = month.length;
   const rateLabel = rate != null ? `${twoDecimalRate(rate, settings.currency)}/kWh` : null;
   const thisMeta = thisMonthMeta(month, lastSpend, spend, settings.currency);
+  const monthly = monthlyAverageSpend(mine);
   const latest = latestSession(mine);
   const lastPlace = latest ? sessionPlaceTitle(latest, brandLabel(latest), aliases) || null : null;
   const statusLine = lastPlace
@@ -158,6 +190,10 @@ export function buildHomeDashboard(sessions: Session[], settings: Settings, now 
     lastMonthSpend: lastSpend,
     lastMonthSpendLabel: lastSpendLabel,
     lastMonthMeta: lastMonthMeta(lastMonth, settings.currency),
+    monthlyAverage: monthly.average,
+    monthlyAverageLabel: monthlyAverageLabel(monthly.average, settings.currency),
+    monthlyAverageMeta: monthlyAverageMeta(monthly.months),
+    monthlyAverageMonths: monthly.months,
     statusLine,
     lastPlace,
     cheapestRateLabel,

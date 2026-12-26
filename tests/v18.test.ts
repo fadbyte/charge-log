@@ -58,12 +58,12 @@ describe("v18 onboarding and Home", () => {
     expect(readFileSync("src/onboarding.ts", "utf8")).toContain("charge-log.onboarded");
   });
 
-  it("bumps the service worker to v18 and still caches car WebPs on demand", () => {
+  it("bumps the service worker to v19 and still caches car WebPs on demand", () => {
     const config = readFileSync("vite.config.ts", "utf8");
-    expect(config).toContain('cacheId: "charge-log-v18"');
+    expect(config).toContain('cacheId: "charge-log-v19"');
     expect(config).toContain('globIgnores: ["cars/*.webp"]');
-    expect(config).toContain("charge-log-v18-cars");
-    expect(config).not.toContain("charge-log-v17");
+    expect(config).toContain("charge-log-v19-cars");
+    expect(config).not.toContain("charge-log-v18");
   });
 
   it("formats last month, this month, and the month-over-month line", () => {
