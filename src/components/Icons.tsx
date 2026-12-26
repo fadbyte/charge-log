@@ -161,6 +161,23 @@ export function IconCameraAdd() {
   );
 }
 
+export function IconSpark() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3.6 13.7 9h5.7l-4.6 3.4 1.8 5.5L12 14.8 7.4 17.9l1.8-5.5L4.6 9h5.7L12 3.6Z" />
+    </svg>
+  );
+}
+
+export function IconPin() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 21s6.2-5.4 6.2-10.1A6.2 6.2 0 0 0 5.8 10.9C5.8 15.6 12 21 12 21Z" />
+      <circle cx="12" cy="10.8" r="2.1" />
+    </svg>
+  );
+}
+
 export function IconClock() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

@@ -12,8 +12,10 @@ describe("Car-Hero Home redesign", () => {
   const sheets = readFileSync("src/components/CarSheets.tsx", "utf8");
 
   it("renders the Home bento, grouped rows, and Add charge bottom bar", () => {
+    expect(home).toContain("LAST MONTH");
     expect(home).toContain("THIS MONTH");
-    expect(home).toContain("CHEAPEST CHARGER");
+    expect(home).toContain("Cheapest Charger");
+    expect(home).toContain("Most Frequent");
     expect(home).toContain("Last Charge");
     expect(home).toContain("Home Charging");
     expect(home).toContain("home-row-price");

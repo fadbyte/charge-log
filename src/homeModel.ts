@@ -1,9 +1,11 @@
-import { currencySymbol, formatMoney, knownEnergy, monthKey, monthKeyOf, sumMoney } from "./format";
+import { currencySymbol, formatMoney, knownEnergy, monthKey, monthKeyOf, shiftMonth, sumMoney } from "./format";
 import { formatHomeRate } from "./homeCharge";
 import { brandLabel } from "./providers";
-import { cheapestCharger, isHomeSession, mapsAddress, sessionPlaceTitle } from "./places";
+import { cheapestCharger, isHomeSession, mapsAddress, mostFrequentPlace, sessionPlaceTitle } from "./places";
 import type { Session, Settings } from "./types";
 import { carDisplayName, primaryVehicle, sessionsForActiveCar } from "./vehicles";
+
+export type MonthDeltaTone = "down" | "up" | "same" | "muted";
 
 export interface HomeDashboard {
   carName: string;
@@ -12,11 +14,18 @@ export interface HomeDashboard {
   monthRateLabel: string;
   monthLogs: number;
   monthMeta: string;
+  monthMetaTone: MonthDeltaTone;
+  lastMonthSpend: number;
+  lastMonthSpendLabel: string;
+  lastMonthMeta: string;
   statusLine: string;
   lastPlace: string | null;
   cheapestRateLabel: string | null;
   cheapestMeta: string | null;
   cheapest: ReturnType<typeof cheapestCharger>;
+  frequent: ReturnType<typeof mostFrequentPlace>;
+  frequentVisitsLabel: string | null;
+  frequentMeta: string | null;
   recentSubtitle: string;
   recentPrice: string | null;
   homeSubtitle: string;
@@ -24,9 +33,12 @@ export interface HomeDashboard {
   showHomeCharging: boolean;
 }
 
-function monthSessions(sessions: Session[], now: Date): Session[] {
-  const key = monthKeyOf(now);
+function sessionsInMonth(sessions: Session[], key: string): Session[] {
   return sessions.filter((session) => monthKey(session.startedAt) === key);
+}
+
+function spendOf(sessions: Session[]): number {
+  return sumMoney(sessions.map((session) => (Number.isFinite(session.cost) ? session.cost : 0)));
 }
 
 function averageRate(sessions: Session[]): number | null {
@@ -52,18 +64,64 @@ function homeRateLabel(rate: number | null | undefined): string | null {
   return `S$${formatHomeRate(rate)}/kWh`;
 }
 
+function logCountLabel(count: number): string {
+  return `${count} ${count === 1 ? "log" : "logs"}`;
+}
+
+function visitCountLabel(count: number): string {
+  return `${count} ${count === 1 ? "visit" : "visits"}`;
+}
+
+function rateAndLogs(sessions: Session[], currency: string): string {
+  const logs = sessions.length;
+  const rate = averageRate(sessions);
+  const rateLabel = rate != null ? `${twoDecimalRate(rate, currency)}/kWh` : null;
+  return rateLabel ? `${rateLabel} · ${logCountLabel(logs)}` : logCountLabel(logs);
+}
+
+/** Last-month subtitle: rate and log count, or a quiet empty line. */
+export function lastMonthMeta(sessions: Session[], currency: string): string {
+  if (sessions.length === 0) return "No logs last month";
+  return rateAndLogs(sessions, currency);
+}
+
+/**
+ * This-month subtitle. When both months have spend, show the rounded
+ * month-over-month change. Otherwise fall back to rate and logs.
+ */
+export function thisMonthMeta(
+  thisMonth: Session[],
+  lastMonthSpend: number,
+  thisMonthSpend: number,
+  currency: string,
+): { text: string; tone: MonthDeltaTone } {
+  if (lastMonthSpend > 0 && thisMonthSpend > 0) {
+    const change = ((thisMonthSpend - lastMonthSpend) / lastMonthSpend) * 100;
+    const pct = Math.round(Math.abs(change));
+    if (pct === 0) return { text: "Same as last mo", tone: "same" };
+    if (thisMonthSpend < lastMonthSpend) return { text: `↓ ${pct}% vs last mo`, tone: "down" };
+    return { text: `↑ ${pct}% vs last mo`, tone: "up" };
+  }
+  if (thisMonth.length === 0) return { text: "0 logs", tone: "muted" };
+  return { text: rateAndLogs(thisMonth, currency), tone: "muted" };
+}
+
 /** Compact Home copy for the garage card, bento, and grouped rows. */
 export function buildHomeDashboard(sessions: Session[], settings: Settings, now = new Date()): HomeDashboard {
   const mine = sessionsForActiveCar(sessions, settings);
   const aliases = settings.placeAliases ?? {};
-  const month = monthSessions(mine, now);
-  const spend = sumMoney(month.map((session) => (Number.isFinite(session.cost) ? session.cost : 0)));
+  const thisKey = monthKeyOf(now);
+  const lastKey = shiftMonth(thisKey, -1);
+  const month = sessionsInMonth(mine, thisKey);
+  const lastMonth = sessionsInMonth(mine, lastKey);
+  const spend = spendOf(month);
+  const lastSpend = spendOf(lastMonth);
   const spendLabel = formatMoney(spend, settings.currency);
+  const lastSpendLabel = formatMoney(lastSpend, settings.currency);
   const rate = averageRate(month);
   const logs = month.length;
-  const logWord = logs === 1 ? "log" : "logs";
   const rateLabel = rate != null ? `${twoDecimalRate(rate, settings.currency)}/kWh` : null;
-  const monthMeta = rateLabel ? `${rateLabel} · ${logs} ${logWord}` : `${logs} ${logWord}`;
+  const thisMeta = thisMonthMeta(month, lastSpend, spend, settings.currency);
   const latest = latestSession(mine);
   const lastPlace = latest ? sessionPlaceTitle(latest, brandLabel(latest), aliases) || null : null;
   const statusLine = lastPlace
@@ -74,6 +132,9 @@ export function buildHomeDashboard(sessions: Session[], settings: Settings, now 
   const cheapest = cheapestCharger(mine, aliases);
   const cheapestRateLabel = cheapest ? `${twoDecimalRate(cheapest.rate, settings.currency)}/kWh` : null;
   const cheapestMeta = cheapest ? `${cheapest.shortName} · ${cheapest.brand}` : null;
+  const frequent = mostFrequentPlace(mine, aliases, "recent");
+  const frequentVisitsLabel = frequent ? visitCountLabel(frequent.visits) : null;
+  const frequentMeta = frequent ? `${frequent.shortName} · ${frequent.brand}` : null;
   const recent = latestSession(mine);
   const recentSubtitle = recent
     ? `${sessionPlaceTitle(recent, brandLabel(recent), aliases)} · ${brandLabel(recent)}`
@@ -92,12 +153,19 @@ export function buildHomeDashboard(sessions: Session[], settings: Settings, now 
     monthSpendLabel: spendLabel,
     monthRateLabel: rateLabel ?? "",
     monthLogs: logs,
-    monthMeta,
+    monthMeta: thisMeta.text,
+    monthMetaTone: thisMeta.tone,
+    lastMonthSpend: lastSpend,
+    lastMonthSpendLabel: lastSpendLabel,
+    lastMonthMeta: lastMonthMeta(lastMonth, settings.currency),
     statusLine,
     lastPlace,
     cheapestRateLabel,
     cheapestMeta,
     cheapest,
+    frequent,
+    frequentVisitsLabel,
+    frequentMeta,
     recentSubtitle,
     recentPrice,
     homeSubtitle,

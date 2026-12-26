@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { monthKey, monthKeyOf, shiftMonth } from "./format";
 import { applySample, SAMPLE_CAR_NAME, sampleSessions } from "./sample";
 import { databaseFromUnknown } from "./storage";
 import type { Settings, Vehicle } from "./types";
@@ -61,5 +62,14 @@ describe("load sample data", () => {
     const loaded = applySample(before, 2);
     expect(loaded.settings).toEqual(before);
     expect(loaded.sessions.every((session) => session.vehicleId == null)).toBe(true);
+  });
+
+  it("places sample logs in last month and this month", () => {
+    const now = new Date("2026-12-10T12:00:00+08:00");
+    const sessions = sampleSessions(now);
+    const current = monthKeyOf(now);
+    const previous = shiftMonth(current, -1);
+    expect(sessions.filter((session) => monthKey(session.startedAt) === previous).length).toBeGreaterThanOrEqual(2);
+    expect(sessions.filter((session) => monthKey(session.startedAt) === current).length).toBeGreaterThan(0);
   });
 });

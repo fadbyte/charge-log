@@ -247,14 +247,30 @@ export interface FrequentPlace {
   address: string;
 }
 
-export function mostFrequentPlace(sessions: Session[], aliases: PlaceAliases = {}): FrequentPlace | null {
+function latestStartedAt(list: Session[]): string {
+  return list.reduce((latest, session) => (session.startedAt > latest ? session.startedAt : latest), "");
+}
+
+export function mostFrequentPlace(
+  sessions: Session[],
+  aliases: PlaceAliases = {},
+  tieBreak: "name" | "recent" = "name",
+): FrequentPlace | null {
   const groups = groupLocations(sessions, false);
-  const ranked = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  const ranked = [...groups.entries()].sort((a, b) => {
+    const visits = b[1].length - a[1].length;
+    if (visits !== 0) return visits;
+    if (tieBreak === "recent") {
+      const recent = latestStartedAt(b[1]).localeCompare(latestStartedAt(a[1]));
+      if (recent !== 0) return recent;
+    }
+    return a[0].localeCompare(b[0]);
+  });
   const top = ranked[0];
   if (!top) return null;
   const [location, list] = top;
   const brand = dominantBrand(list);
-  const sample = list[0];
+  const sample = [...list].sort((a, b) => b.startedAt.localeCompare(a.startedAt) || b.id.localeCompare(a.id))[0] ?? list[0];
   return {
     location,
     shortName: sample ? sessionPlaceTitle(sample, brand, aliases) : placeTitle(location, brand),

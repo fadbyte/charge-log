@@ -70,6 +70,8 @@ describe("home dashboard copy", () => {
     expect(dash.carName).toBe("Tesla Model Y");
     expect(dash.statusLine).toBe("⚡ S$25.35 this month · Last: City Square Mall");
     expect(dash.monthSpendLabel).toBe("S$25.35");
+    expect(dash.lastMonthSpendLabel).toBe("S$0.00");
+    expect(dash.lastMonthMeta).toBe("No logs last month");
     expect(dash.monthMeta).toContain("/kWh");
     expect(dash.monthMeta).toContain("3 logs");
     expect(dash.cheapestRateLabel).toBe("S$0.40/kWh");
@@ -84,13 +86,15 @@ describe("home dashboard copy", () => {
     const dash = buildHomeDashboard([], settings(), now);
     expect(dash.statusLine).toBe("⚡ No charges yet");
     expect(dash.monthSpendLabel).toBe("S$0.00");
+    expect(dash.monthMeta).toBe("0 logs");
     expect(dash.cheapestRateLabel).toBeNull();
     expect(dash.recentSubtitle).toBe("No charges yet");
+    expect(dash.frequentVisitsLabel).toBeNull();
   });
 
   it("uses sample sessions without a full street address on the status line", () => {
     const dash = buildHomeDashboard(
-      sampleSessions().map((item) => ({ ...item, vehicleId: "y" })),
+      sampleSessions(now).map((item) => ({ ...item, vehicleId: "y" })),
       settings(),
       now,
     );

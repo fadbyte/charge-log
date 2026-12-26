@@ -13,7 +13,9 @@ import {
   IconClock,
   IconDismiss,
   IconHomeBolt,
+  IconPin,
   IconSliders,
+  IconSpark,
 } from "./Icons";
 import { PlaceSheet } from "./PlaceSheet";
 
@@ -31,6 +33,22 @@ function useResolvedTheme(): "light" | "dark" {
   return theme;
 }
 
+function placeRow(
+  label: string,
+  place: { shortName: string; brand: string; address: string; location: string },
+): PlaceRow {
+  return {
+    label,
+    primary: place.shortName,
+    secondary: place.brand,
+    tertiary: null,
+    shortName: place.shortName,
+    brand: place.brand,
+    address: place.address || place.location,
+    ariaLabel: `${place.shortName}, ${place.brand}`,
+  };
+}
+
 export function HomeScreen({
   sessions,
   settings,
@@ -41,7 +59,6 @@ export function HomeScreen({
   onSetupCar,
   onSelectCar,
   onLogs,
-  onInsights,
   onHomeCharging,
   onRenamePlace,
 }: {
@@ -54,7 +71,6 @@ export function HomeScreen({
   onSetupCar: () => void;
   onSelectCar: (id: string) => void;
   onLogs: () => void;
-  onInsights: () => void;
   onHomeCharging: () => void;
   onRenamePlace?: (place: PlaceRow, shortName: string, updateAll: boolean) => void;
 }) {
@@ -155,35 +171,16 @@ export function HomeScreen({
       </section>
 
       <div className="home-bento">
-        <button type="button" className="bento-card" onClick={onInsights}>
+        <article className="bento-card">
+          <span className="bento-kicker">LAST MONTH</span>
+          <span className="bento-stat">{dash.lastMonthSpendLabel}</span>
+          <span className="bento-meta">{dash.lastMonthMeta}</span>
+        </article>
+        <article className="bento-card">
           <span className="bento-kicker">THIS MONTH</span>
           <span className="bento-stat">{dash.monthSpendLabel}</span>
-          <span className="bento-meta">{dash.monthMeta}</span>
-        </button>
-        <button
-          type="button"
-          className="bento-card"
-          onClick={() => {
-            if (!dash.cheapest) {
-              onInsights();
-              return;
-            }
-            setPlace({
-              label: "Cheapest charger",
-              primary: dash.cheapest.shortName,
-              secondary: dash.cheapest.brand,
-              tertiary: null,
-              shortName: dash.cheapest.shortName,
-              brand: dash.cheapest.brand,
-              address: dash.cheapest.address || dash.cheapest.location,
-              ariaLabel: `${dash.cheapest.shortName}, ${dash.cheapest.brand}`,
-            });
-          }}
-        >
-          <span className="bento-kicker">CHEAPEST CHARGER</span>
-          <span className="bento-stat accent">{dash.cheapestRateLabel ?? "—"}</span>
-          <span className="bento-meta">{dash.cheapestMeta ?? "No public charges yet"}</span>
-        </button>
+          <span className={`bento-meta ${dash.monthMetaTone}`}>{dash.monthMeta}</span>
+        </article>
       </div>
 
       <section className="card group home-group">
@@ -196,6 +193,56 @@ export function HomeScreen({
             <span className="home-row-sub">{dash.recentSubtitle}</span>
           </span>
           {dash.recentPrice && <span className="home-row-price">{dash.recentPrice}</span>}
+          <span className="car-chev" aria-hidden="true">
+            <IconChevronRight />
+          </span>
+        </button>
+        <button
+          type="button"
+          className="home-row"
+          onClick={() => {
+            if (!dash.cheapest) {
+              onLogs();
+              return;
+            }
+            setPlace(placeRow("Cheapest charger", dash.cheapest));
+          }}
+        >
+          <span className="home-row-icon" aria-hidden="true">
+            <IconSpark />
+          </span>
+          <span className="home-row-copy">
+            <span className="home-row-title">Cheapest Charger</span>
+            <span className="home-row-sub">{dash.cheapestMeta ?? "No public charges yet"}</span>
+          </span>
+          <span className={dash.cheapestRateLabel ? "home-row-rate" : "home-row-empty"}>
+            {dash.cheapestRateLabel ?? "—"}
+          </span>
+          <span className="car-chev" aria-hidden="true">
+            <IconChevronRight />
+          </span>
+        </button>
+        <button
+          type="button"
+          className="home-row"
+          onClick={() => {
+            if (!dash.frequent) {
+              onLogs();
+              return;
+            }
+            setPlace(placeRow("Most frequent", dash.frequent));
+          }}
+        >
+          <span className="home-row-icon" aria-hidden="true">
+            <IconPin />
+          </span>
+          <span className="home-row-copy">
+            <span className="home-row-title">Most Frequent</span>
+            <span className="home-row-sub">{dash.frequentMeta ?? "No charges yet"}</span>
+          </span>
+          <span className={dash.frequentVisitsLabel ? "home-row-visits" : "home-row-empty"}>
+            {dash.frequentVisitsLabel ?? "—"}
+          </span>
           <span className="car-chev" aria-hidden="true">
             <IconChevronRight />
           </span>
@@ -258,7 +305,7 @@ export function HomeScreen({
             onRenamePlace
               ? (shortName, updateAll) => {
                   onRenamePlace(place, shortName, updateAll);
-                  setPlace({ ...place, shortName, primary: place.label === "Cheapest charger" ? place.primary : shortName });
+                  setPlace({ ...place, shortName, primary: shortName });
                 }
               : undefined
           }

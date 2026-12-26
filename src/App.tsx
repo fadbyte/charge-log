@@ -6,6 +6,7 @@ import { AddCarSheet, EditCarSheet, parseHomeChargingDraft, type HomeChargingDra
 import type { PlaceRow } from "./expandedInsights";
 import { ConfirmSheet } from "./components/ConfirmSheet";
 import { HomeScreen } from "./components/HomeScreen";
+import { OnboardingScreen } from "./components/OnboardingScreen";
 import { InsightsScreen } from "./components/InsightsScreen";
 import { LogsScreen } from "./components/LogsScreen";
 import { SessionForm } from "./components/SessionForm";
@@ -16,6 +17,7 @@ import { formatMoney } from "./format";
 import { exportCsvFile, hapticLight, syncStatusBar } from "./native";
 import { renamePlaceSessions, withPlaceAlias } from "./places";
 import { applySample } from "./sample";
+import { markOnboarded, readOnboarded, shouldShowOnboarding } from "./onboarding";
 import { hydrateNativeDatabase, isPersistent, loadDatabase, normalizeSettings, saveDatabase } from "./storage";
 import { withCustomProvider } from "./providers";
 import { providerById, type Database, type Session, type Settings } from "./types";
@@ -47,7 +49,14 @@ export default function App() {
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [carSheet, setCarSheet] = useState<CarSheetState | null>(null);
   const [appearance, setAppearance] = useState<Appearance>(() => readAppearance());
+  const [onboarded, setOnboarded] = useState(() => readOnboarded());
   const storageWarning = !isPersistent();
+  const showOnboarding = shouldShowOnboarding(database, onboarded);
+
+  function completeOnboarding() {
+    markOnboarded();
+    setOnboarded(true);
+  }
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -192,6 +201,7 @@ export default function App() {
     const run = () => {
       const next = applySample(database.settings, database.sessions.length);
       persist({ sessions: next.sessions, settings: normalizeSettings(next.settings) });
+      completeOnboarding();
       setCarSheet(null);
       setScreen({ name: "home" });
       show("Sample sessions loaded");
@@ -225,6 +235,7 @@ export default function App() {
       }
       const apply = () => {
         persist({ sessions, settings });
+        completeOnboarding();
         show(`Imported ${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`);
       };
       if (database.sessions.length === 0) {
@@ -367,7 +378,7 @@ export default function App() {
   const editing = screen.name === "form" ? database.sessions.find((session) => session.id === screen.id) ?? null : null;
   const editingCar =
     carSheet?.mode === "edit" ? database.settings.vehicles.find((vehicle) => vehicle.id === carSheet.id) ?? null : null;
-  const showTabs = screen.name === "home";
+  const showTabs = screen.name === "home" && !showOnboarding;
 
   useEffect(() => {
     if (carSheet?.mode === "edit" && !editingCar) setCarSheet(null);
@@ -375,7 +386,20 @@ export default function App() {
 
   return (
     <div className="shell">
-      {screen.name === "home" && (
+      {showOnboarding && (
+        <OnboardingScreen
+          onSkip={() => {
+            completeOnboarding();
+            setScreen({ name: "home" });
+          }}
+          onAddCar={() => {
+            completeOnboarding();
+            setScreen({ name: "home" });
+            setCarSheet({ mode: "add", then: "home" });
+          }}
+        />
+      )}
+      {screen.name === "home" && !showOnboarding && (
         <HomeScreen
           sessions={database.sessions}
           settings={database.settings}
@@ -386,7 +410,6 @@ export default function App() {
           onSetupCar={() => setCarSheet({ mode: "add", then: "home" })}
           onSelectCar={selectCar}
           onLogs={() => setScreen({ name: "logs" })}
-          onInsights={() => setScreen({ name: "insights" })}
           onHomeCharging={() => {
             const active = primaryVehicle(database.settings);
             if (active) setCarSheet({ mode: "edit", id: active.id });
