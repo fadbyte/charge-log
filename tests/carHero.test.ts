@@ -11,9 +11,10 @@ describe("Car-Hero Home redesign", () => {
   const visuals = readFileSync("src/carVisuals.ts", "utf8");
   const sheets = readFileSync("src/components/CarSheets.tsx", "utf8");
 
-  it("renders the Home bento, grouped rows, and Add charge bottom bar", () => {
+  it("renders the Home spend card, grouped rows, and Add charge bottom bar", () => {
     expect(home).toContain("LAST MONTH");
     expect(home).toContain("THIS MONTH");
+    expect(home).toContain("Monthly average");
     expect(home).toContain("Cheapest Charger");
     expect(home).toContain("Most Frequent");
     expect(home).toContain("Last Charge");
@@ -51,12 +52,12 @@ describe("Car-Hero Home redesign", () => {
 
   it("places the Time to charge reminder below the grouped Home card", () => {
     const garage = home.indexOf('aria-label="Garage"');
-    const bento = home.indexOf('className="home-bento"');
+    const spend = home.indexOf('className="card spend-card"');
     const group = home.indexOf('className="card group home-group"');
     const nudge = home.indexOf("Time to charge?");
     expect(garage).toBeGreaterThan(-1);
-    expect(bento).toBeGreaterThan(garage);
-    expect(group).toBeGreaterThan(bento);
+    expect(spend).toBeGreaterThan(garage);
+    expect(group).toBeGreaterThan(spend);
     expect(nudge).toBeGreaterThan(group);
   });
 

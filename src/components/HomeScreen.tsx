@@ -170,18 +170,27 @@ export function HomeScreen({
         </div>
       </section>
 
-      <div className="home-bento">
-        <article className="bento-card">
-          <span className="bento-kicker">LAST MONTH</span>
-          <span className="bento-stat">{dash.lastMonthSpendLabel}</span>
-          <span className="bento-meta">{dash.lastMonthMeta}</span>
-        </article>
-        <article className="bento-card">
-          <span className="bento-kicker">THIS MONTH</span>
-          <span className="bento-stat">{dash.monthSpendLabel}</span>
-          <span className={`bento-meta ${dash.monthMetaTone}`}>{dash.monthMeta}</span>
-        </article>
-      </div>
+      <section className="card spend-card" aria-label="Monthly spend">
+        <div className="spend-months">
+          <div className="spend-month">
+            <span className="bento-kicker">LAST MONTH</span>
+            <span className="bento-stat">{dash.lastMonthSpendLabel}</span>
+            <span className="bento-meta">{dash.lastMonthMeta}</span>
+          </div>
+          <div className="spend-month">
+            <span className="bento-kicker">THIS MONTH</span>
+            <span className="bento-stat">{dash.monthSpendLabel}</span>
+            <span className={`bento-meta ${dash.monthMetaTone}`}>{dash.monthMeta}</span>
+          </div>
+        </div>
+        <div className="spend-average">
+          <div className="spend-average-copy">
+            <span className="spend-average-title">Monthly average</span>
+            <span className="spend-average-meta">{dash.monthlyAverageMeta}</span>
+          </div>
+          <span className="spend-average-value">{dash.monthlyAverageLabel}</span>
+        </div>
+      </section>
 
       <section className="card group home-group">
         <button type="button" className="home-row" onClick={onLogs}>

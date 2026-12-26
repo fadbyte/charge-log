@@ -72,6 +72,9 @@ describe("home dashboard copy", () => {
     expect(dash.monthSpendLabel).toBe("S$25.35");
     expect(dash.lastMonthSpendLabel).toBe("S$0.00");
     expect(dash.lastMonthMeta).toBe("No logs last month");
+    expect(dash.monthlyAverageLabel).toBe("S$25.35/mo");
+    expect(dash.monthlyAverageMeta).toBe("Across 1 month");
+    expect(dash.monthlyAverageMonths).toBe(1);
     expect(dash.monthMeta).toContain("/kWh");
     expect(dash.monthMeta).toContain("3 logs");
     expect(dash.cheapestRateLabel).toBe("S$0.40/kWh");
@@ -87,6 +90,9 @@ describe("home dashboard copy", () => {
     expect(dash.statusLine).toBe("⚡ No charges yet");
     expect(dash.monthSpendLabel).toBe("S$0.00");
     expect(dash.monthMeta).toBe("0 logs");
+    expect(dash.monthlyAverageLabel).toBe("S$0.00/mo");
+    expect(dash.monthlyAverageMeta).toBe("No logs yet");
+    expect(dash.monthlyAverageMonths).toBe(0);
     expect(dash.cheapestRateLabel).toBeNull();
     expect(dash.recentSubtitle).toBe("No charges yet");
     expect(dash.frequentVisitsLabel).toBeNull();
