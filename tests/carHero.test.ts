@@ -52,7 +52,7 @@ describe("Car-Hero Home redesign", () => {
 
   it("places the Time to charge reminder below the grouped Home card", () => {
     const garage = home.indexOf('aria-label="Garage"');
-    const spend = home.indexOf('className="card spend-card"');
+    const spend = home.indexOf('className="card home-spend-card"');
     const group = home.indexOf('className="card group home-group"');
     const nudge = home.indexOf("Time to charge?");
     expect(garage).toBeGreaterThan(-1);

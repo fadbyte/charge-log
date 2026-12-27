@@ -2103,7 +2103,7 @@ select, input, textarea { background-color: transparent; }
 .garage-photo { border-radius: 16px; object-fit: cover; }
 
 .home-nudge { margin: 14px 16px 0; }
-.spend-card {
+.home-spend-card {
   margin: 20px 16px 0;
   padding: 0;
   border: 0;
