@@ -170,7 +170,7 @@ export function HomeScreen({
         </div>
       </section>
 
-      <section className="card spend-card" aria-label="Monthly spend">
+      <section className="card home-spend-card" aria-label="Monthly spend">
         <div className="spend-months">
           <div className="spend-month">
             <span className="bento-kicker">LAST MONTH</span>

@@ -46,14 +46,14 @@ describe("v19 unified monthly spend card", () => {
   it("replaces the two month tiles with one grouped spend card", () => {
     const home = readFileSync("src/components/HomeScreen.tsx", "utf8");
     const css = readFileSync("src/styles.css", "utf8");
-    expect(home).toContain('className="card spend-card"');
+    expect(home).toContain('className="card home-spend-card"');
     expect(home).toContain("LAST MONTH");
     expect(home).toContain("THIS MONTH");
     expect(home).toContain("Monthly average");
     expect(home).toContain("dash.monthlyAverageLabel");
     expect(home).toContain("dash.monthlyAverageMeta");
     expect(home).not.toContain("home-bento");
-    expect(css).toContain(".spend-card");
+    expect(css).toContain(".home-spend-card");
     expect(css).toContain("border-radius: 18px");
     expect(css).toContain(".spend-month + .spend-month");
     expect(css).toContain(".spend-average-value");
@@ -63,12 +63,12 @@ describe("v19 unified monthly spend card", () => {
     expect(home).not.toMatch(/tariff/i);
   });
 
-  it("bumps the service worker to v19 and still caches car WebPs on demand", () => {
+  it("bumps the service worker to v20 and still caches car WebPs on demand", () => {
     const config = readFileSync("vite.config.ts", "utf8");
-    expect(config).toContain('cacheId: "charge-log-v19"');
+    expect(config).toContain('cacheId: "charge-log-v20"');
     expect(config).toContain('globIgnores: ["cars/*.webp"]');
-    expect(config).toContain("charge-log-v19-cars");
-    expect(config).not.toContain("charge-log-v18");
+    expect(config).toContain("charge-log-v20-cars");
+    expect(config).not.toContain("charge-log-v19");
   });
 
   it("returns S$0.00/mo and 0 months when there are no logs", () => {

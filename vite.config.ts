@@ -42,7 +42,7 @@ export default defineConfig(({ mode }) => {
                 ],
               },
               workbox: {
-                cacheId: "charge-log-v19",
+                cacheId: "charge-log-v20",
                 skipWaiting: true,
                 clientsClaim: true,
                 cleanupOutdatedCaches: true,
@@ -65,7 +65,7 @@ export default defineConfig(({ mode }) => {
                     urlPattern: /\/cars\/[^/]+\.webp$/i,
                     handler: "CacheFirst",
                     options: {
-                      cacheName: "charge-log-v19-cars",
+                      cacheName: "charge-log-v20-cars",
                       expiration: { maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 365 },
                       cacheableResponse: { statuses: [0, 200] },
                     },
