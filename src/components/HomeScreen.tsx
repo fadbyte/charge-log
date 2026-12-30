@@ -170,6 +170,7 @@ export function HomeScreen({
         </div>
       </section>
 
+      <h2 className="home-section-label">Spending</h2>
       <section className="card home-spend-card" aria-label="Monthly spend">
         <div className="spend-months">
           <div className="spend-month">
@@ -192,13 +193,14 @@ export function HomeScreen({
         </div>
       </section>
 
+      <h2 className="home-section-label">Your charges</h2>
       <section className="card group home-group">
         <button type="button" className="home-row" onClick={onLogs}>
           <span className="home-row-icon" aria-hidden="true">
             <IconClock />
           </span>
           <span className="home-row-copy">
-            <span className="home-row-title">Last Charge</span>
+            <span className="home-row-title">Latest</span>
             <span className="home-row-sub">{dash.recentSubtitle}</span>
           </span>
           {dash.recentPrice && <span className="home-row-price">{dash.recentPrice}</span>}
@@ -221,7 +223,7 @@ export function HomeScreen({
             <IconSpark />
           </span>
           <span className="home-row-copy">
-            <span className="home-row-title">Cheapest Charger</span>
+            <span className="home-row-title">Cheapest</span>
             <span className="home-row-sub">{dash.cheapestMeta ?? "No public charges yet"}</span>
           </span>
           <span className={dash.cheapestRateLabel ? "home-row-rate" : "home-row-empty"}>

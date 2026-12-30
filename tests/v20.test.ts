@@ -20,18 +20,18 @@ describe("v20 Insights spend card padding", () => {
   it("leaves the Insights .spend-card padding intact and scopes the later Home chrome", () => {
     expect(css).toContain(".spend-card { padding: 16px 16px 8px; }");
     expect(css).toContain(".spend-rows { margin: 12px -16px 0; }");
-    expect(css).toMatch(/\.home-spend-card \{[\s\S]*?margin: 20px 16px 0;[\s\S]*?padding: 0;[\s\S]*?overflow: hidden;/);
+    expect(css).toMatch(/\.home-spend-card \{[\s\S]*?margin: 0 16px;[\s\S]*?padding: 0;[\s\S]*?overflow: hidden;/);
     const spendCardBlocks = [...css.matchAll(/(?:^|\n)\.spend-card \{([^}]*)\}/g)].map((match) => match[1]);
     expect(spendCardBlocks).toEqual([" padding: 16px 16px 8px; "]);
     expect(spendCardBlocks[0]).not.toContain("padding: 0");
     expect(spendCardBlocks[0]).not.toContain("overflow: hidden");
   });
 
-  it("bumps the service worker to v20 and still caches car WebPs on demand", () => {
-    expect(config).toContain('cacheId: "charge-log-v20"');
+  it("bumps the service worker to v21 and still caches car WebPs on demand", () => {
+    expect(config).toContain('cacheId: "charge-log-v21"');
     expect(config).toContain('globIgnores: ["cars/*.webp"]');
-    expect(config).toContain("charge-log-v20-cars");
-    expect(config).not.toContain("charge-log-v19");
+    expect(config).toContain("charge-log-v21-cars");
+    expect(config).not.toContain("charge-log-v20");
     expect(config).toContain('handler: "CacheFirst"');
   });
 

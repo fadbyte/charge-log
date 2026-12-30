@@ -71,12 +71,12 @@ describe("v17 polish bundle", () => {
     expect(css).toContain("#141C19");
   });
 
-  it("bumps the service worker to v20 and caches car WebPs on demand", () => {
+  it("bumps the service worker to v21 and caches car WebPs on demand", () => {
     const config = readFileSync("vite.config.ts", "utf8");
-    expect(config).toContain('cacheId: "charge-log-v20"');
+    expect(config).toContain('cacheId: "charge-log-v21"');
     expect(config).toContain('globIgnores: ["cars/*.webp"]');
     expect(config).not.toContain("cars/model-y-dark.webp");
-    expect(config).toContain("charge-log-v20-cars");
+    expect(config).toContain("charge-log-v21-cars");
     expect(config).toContain("\\/cars\\/[^/]+\\.webp$/i");
     expect(config).toContain('handler: "CacheFirst"');
     expect(config).toContain("maxEntries: 40");
@@ -186,7 +186,7 @@ describe("v17 polish bundle", () => {
     expect(sheet).not.toContain("Send to Tesla");
     expect(support).toContain("Share location");
     expect(support).not.toContain("Send to Tesla");
-    expect(home).toContain("Last Charge");
+    expect(home).toContain("Latest");
     expect(form).toContain("Full address");
     expect(form).toContain("Short name");
     expect(cars).toContain("Home charging");
