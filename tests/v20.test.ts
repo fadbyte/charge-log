@@ -27,10 +27,10 @@ describe("v20 Insights spend card padding", () => {
     expect(spendCardBlocks[0]).not.toContain("overflow: hidden");
   });
 
-  it("bumps the service worker to v21 and still caches car WebPs on demand", () => {
-    expect(config).toContain('cacheId: "charge-log-v21"');
+  it("bumps the service worker to v22 and still caches car WebPs on demand", () => {
+    expect(config).toContain('cacheId: "charge-log-v22"');
     expect(config).toContain('globIgnores: ["cars/*.webp"]');
-    expect(config).toContain("charge-log-v21-cars");
+    expect(config).toContain("charge-log-v22-cars");
     expect(config).not.toContain("charge-log-v20");
     expect(config).toContain('handler: "CacheFirst"');
   });

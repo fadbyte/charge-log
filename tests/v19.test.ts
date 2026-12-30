@@ -63,11 +63,11 @@ describe("v19 unified monthly spend card", () => {
     expect(home).not.toMatch(/tariff/i);
   });
 
-  it("bumps the service worker to v21 and still caches car WebPs on demand", () => {
+  it("bumps the service worker to v22 and still caches car WebPs on demand", () => {
     const config = readFileSync("vite.config.ts", "utf8");
-    expect(config).toContain('cacheId: "charge-log-v21"');
+    expect(config).toContain('cacheId: "charge-log-v22"');
     expect(config).toContain('globIgnores: ["cars/*.webp"]');
-    expect(config).toContain("charge-log-v21-cars");
+    expect(config).toContain("charge-log-v22-cars");
     expect(config).not.toContain("charge-log-v20");
   });
 
