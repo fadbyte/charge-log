@@ -61,9 +61,9 @@ describe("v21 type and Home labels", () => {
     expect(spendCardBlocks).toEqual([" padding: 16px 16px 8px; "]);
   });
 
-  it("bumps the service worker to v21, precaches fonts, and leaves car WebPs on demand", () => {
-    expect(config).toContain('cacheId: "charge-log-v21"');
-    expect(config).toContain("charge-log-v21-cars");
+  it("bumps the service worker to v22, precaches fonts, and leaves car WebPs on demand", () => {
+    expect(config).toContain('cacheId: "charge-log-v22"');
+    expect(config).toContain("charge-log-v22-cars");
     expect(config).not.toContain("charge-log-v20");
     expect(config).toContain("woff2");
     expect(config).toContain('globIgnores: ["cars/*.webp"]');

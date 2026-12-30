@@ -157,7 +157,7 @@ export function buildHomeDashboard(sessions: Session[], settings: Settings, now 
   const latest = latestSession(mine);
   const lastPlace = latest ? sessionPlaceTitle(latest, brandLabel(latest), aliases) || null : null;
   const statusLine = lastPlace
-    ? `⚡ ${spendLabel} this month · Last: ${lastPlace}`
+    ? `⚡ ${spendLabel} this month · Latest: ${lastPlace}`
     : mine.length === 0
       ? "⚡ No charges yet"
       : `⚡ ${spendLabel} this month`;

@@ -68,7 +68,7 @@ describe("home dashboard copy", () => {
     ];
     const dash = buildHomeDashboard(sessions, settings({ homeElectricityRate: 0.3 }), now);
     expect(dash.carName).toBe("Tesla Model Y");
-    expect(dash.statusLine).toBe("⚡ S$25.35 this month · Last: City Square Mall");
+    expect(dash.statusLine).toBe("⚡ S$25.35 this month · Latest: City Square Mall");
     expect(dash.monthSpendLabel).toBe("S$25.35");
     expect(dash.lastMonthSpendLabel).toBe("S$0.00");
     expect(dash.lastMonthMeta).toBe("No logs last month");
@@ -104,7 +104,7 @@ describe("home dashboard copy", () => {
       settings(),
       now,
     );
-    expect(dash.statusLine).toContain("Last:");
+    expect(dash.statusLine).toContain("Latest:");
     expect(dash.statusLine).not.toMatch(/Singapore \d{6}/);
   });
 });
