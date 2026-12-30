@@ -15,9 +15,9 @@ describe("Car-Hero Home redesign", () => {
     expect(home).toContain("LAST MONTH");
     expect(home).toContain("THIS MONTH");
     expect(home).toContain("Monthly average");
-    expect(home).toContain("Cheapest Charger");
+    expect(home).toContain("Cheapest");
     expect(home).toContain("Most Frequent");
-    expect(home).toContain("Last Charge");
+    expect(home).toContain("Latest");
     expect(home).toContain("Home Charging");
     expect(home).toContain("home-row-price");
     expect(home).toContain("+ Add another car");

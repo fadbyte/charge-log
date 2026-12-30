@@ -32,7 +32,7 @@
   --switch-off: #e9e9ea;
   --grabber: rgba(60, 60, 67, 0.3);
   --chevron: #c7c7cc;
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+  --font: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
 }
 
 [data-theme="dark"] {
@@ -2103,8 +2103,18 @@ select, input, textarea { background-color: transparent; }
 .garage-photo { border-radius: 16px; object-fit: cover; }
 
 .home-nudge { margin: 14px 16px 0; }
+.home-section-label {
+  margin: 20px 0 6px;
+  padding: 0 32px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
 .home-spend-card {
-  margin: 20px 16px 0;
+  margin: 0 16px;
   padding: 0;
   border: 0;
   border-radius: 18px;
@@ -2186,7 +2196,7 @@ select, input, textarea { background-color: transparent; }
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.home-group { margin: 14px 16px 0; border-radius: 18px; overflow: hidden; }
+.home-group { margin: 0 16px; border-radius: 18px; overflow: hidden; }
 .home-row {
   display: flex;
   align-items: center;
@@ -2210,7 +2220,7 @@ select, input, textarea { background-color: transparent; }
   flex: none;
 }
 .home-row-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.home-row-title { font-size: 17px; font-weight: 600; }
+.home-row-title { font-size: 17px; font-weight: 600; white-space: nowrap; }
 .home-row-sub {
   min-width: 0;
   overflow: hidden;
